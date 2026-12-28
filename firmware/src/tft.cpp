@@ -3,9 +3,12 @@
 
 // -----------------------------------------------------------------------------
 // UI ported from reference/tft_simulator.py (320x480 main canvas).
-// Colors, layout coordinates, focus/edit states, reflow graph and hints follow
-// the simulator; fonts are the vendored TFT_eSPI GFX fonts (largest available
-// is FreeSans24pt7b, so the big temperature is smaller than the 76 px simulator
+// Layout coordinates, focus/edit states, reflow graph and hints follow the
+// simulator. The base palette stays dark (orange/cyan accent identity); the
+// secondary gray tones are brightened and thin strokes/dots/bars are made
+// thicker so elements that were barely visible read better at an angle.
+// Fonts are the vendored TFT_eSPI GFX fonts (largest available is
+// FreeSans24pt7b, so the big temperature is smaller than the 76 px simulator
 // font). Non-ASCII glyphs (degree sign, middle dot, +/-) are drawn manually or
 // replaced with ASCII equivalents because GFX fonts cover 0x20..0x7E only.
 // -----------------------------------------------------------------------------
@@ -16,11 +19,11 @@ static constexpr uint16_t rgb565(uint8_t r, uint8_t g, uint8_t b) {
 
 static constexpr uint16_t UI_BG      = rgb565(0x0D, 0x0E, 0x10);
 static constexpr uint16_t UI_SURFACE = rgb565(0x16, 0x18, 0x1B);
-static constexpr uint16_t UI_RAISED  = rgb565(0x1F, 0x21, 0x25);
-static constexpr uint16_t UI_LINE    = rgb565(0x26, 0x29, 0x2E);
+static constexpr uint16_t UI_RAISED  = rgb565(0x24, 0x27, 0x2C);
+static constexpr uint16_t UI_LINE    = rgb565(0x5A, 0x63, 0x70);
 static constexpr uint16_t UI_TEXT    = rgb565(0xED, 0xEE, 0xF0);
-static constexpr uint16_t UI_MUTED   = rgb565(0x6E, 0x74, 0x80);
-static constexpr uint16_t UI_DIM     = rgb565(0x3A, 0x3E, 0x45);
+static constexpr uint16_t UI_MUTED   = rgb565(0xA7, 0xAE, 0xBA);
+static constexpr uint16_t UI_DIM     = rgb565(0x7C, 0x84, 0x90);
 static constexpr uint16_t UI_ACCENT  = rgb565(0xFF, 0x7A, 0x45);
 static constexpr uint16_t UI_CYAN    = rgb565(0x5C, 0xC8, 0xFF);
 
@@ -97,7 +100,8 @@ static void drawRoundRectThick(int x, int y, int w, int h, int r, uint16_t color
   }
 }
 
-// Right-aligned "<temp>°C" using the supplied font; degree sign drawn as a ring.
+// Right-aligned "<temp>°C" using the supplied font; degree sign drawn as a dot
+// (filled so it stays visible at an angle).
 static void drawTempRight(uint16_t tempC, int rightX, int cy, const GFXfont* font, uint16_t color) {
   char buf[8];
   snprintf(buf, sizeof(buf), "%u", tempC);
@@ -107,7 +111,7 @@ static void drawTempRight(uint16_t tempC, int rightX, int cy, const GFXfont* fon
   int xC = rightX - wC;
   tft.setTextDatum(MR_DATUM);
   tft.drawString("C", rightX, cy);
-  tft.drawCircle(xC - 6, cy - 8, 2, color);
+  tft.fillCircle(xC - 6, cy - 8, 2, color);
   tft.setTextDatum(MR_DATUM);
   tft.drawString(buf, xC - 12, cy);
 }
@@ -158,7 +162,7 @@ static void drawStatus(bool up, bool dw, bool conv) {
   for (int i = 0; i < 3; i++) {
     int cx = 70 + i * 90;
     uint16_t c = active[i] ? UI_ACCENT : UI_DIM;
-    tft.fillCircle(cx - 16, 16, 3, c);
+    tft.fillCircle(cx - 16, 16, 4, c);
     drawTextLeft(names[i], cx - 8, 16, &FreeSansBold9pt7b, active[i] ? UI_TEXT : UI_DIM);
   }
 }
@@ -208,7 +212,7 @@ static void drawTemp(int data) {
   tft.setTextColor(UI_MUTED);
   tft.setTextDatum(TL_DATUM);
   tft.drawString("C", xDeg + 8, TEMP_TOP);
-  tft.drawCircle(xDeg + 3, TEMP_TOP + 4, 2, UI_MUTED);
+  tft.fillCircle(xDeg + 3, TEMP_TOP + 4, 2, UI_MUTED);
 }
 
 static void drawPwr(bool on, bool dyn, uint8_t percent) {
@@ -216,18 +220,19 @@ static void drawPwr(bool on, bool dyn, uint8_t percent) {
   // Clear without touching the badge area (x 88..231, y 123..140).
   tft.fillRect(0, BADGE_Y, BADGE_X, 28, UI_BG);
   tft.fillRect(BADGE_X + BADGE_W, BADGE_Y, SCREEN_W - (BADGE_X + BADGE_W), 28, UI_BG);
-  tft.fillRect(0, BADGE_Y + BADGE_H, SCREEN_W, 148 - (BADGE_Y + BADGE_H) + 3, UI_BG);
+  tft.fillRect(0, BADGE_Y + BADGE_H, SCREEN_W, 152 - (BADGE_Y + BADGE_H), UI_BG);
 
   drawTextLeft("PWR", 24, 134, &FreeSans9pt7b, UI_MUTED);
   char pct[8];
   snprintf(pct, sizeof(pct), "%u%%", (unsigned)pw);
   drawTextRight(pct, 296, 134, &FreeSansBold9pt7b, on ? UI_TEXT : UI_MUTED);
 
-  tft.fillRoundRect(24, 148, 272, 3, 1, UI_LINE);
+  // Thicker 5 px bar so the fill level reads at an angle.
+  tft.fillRoundRect(24, 147, 272, 5, 2, UI_LINE);
   if (pw > 0) {
     int w = (272 * (int)pw) / 100;
-    if (w < 3) w = 3;
-    tft.fillRoundRect(24, 148, w, 3, 1, dyn ? UI_CYAN : UI_ACCENT);
+    if (w < 5) w = 5;
+    tft.fillRoundRect(24, 147, w, 5, 2, dyn ? UI_CYAN : UI_ACCENT);
   }
 }
 
@@ -239,12 +244,12 @@ static void drawBadge(bool dyn, uint8_t phase) {
   bool cyanPhase = (p == REFLOW_PREHEAT || p == REFLOW_SOAK || p == REFLOW_COOL);
   uint16_t badgeCol = cyanPhase ? UI_CYAN : UI_ACCENT;
   tft.fillRoundRect(BADGE_X, BADGE_Y, BADGE_W, BADGE_H, 9, UI_RAISED);
-  tft.drawRoundRect(BADGE_X, BADGE_Y, BADGE_W, BADGE_H, 9, badgeCol);
+  drawRoundRectThick(BADGE_X, BADGE_Y, BADGE_W, BADGE_H, 9, badgeCol, 2);
   // Phase name only: "REFLOW READY/PREHEAT" with the available GFX fonts is
   // 142..164 px wide and does not fit inside the 144 px badge. The active
   // profile (RFLW) is already shown in the Profile row / graph.
   const char* txt = appReflowPhaseName();
-  drawTextCenter(txt, 160, BADGE_Y + BADGE_H / 2, &FreeSans9pt7b, badgeCol);
+  drawTextCenter(txt, 160, BADGE_Y + BADGE_H / 2, &FreeSansBold9pt7b, badgeCol);
 }
 
 static void drawReflowGraph(uint8_t phase, uint16_t target, uint16_t peak,
@@ -252,7 +257,7 @@ static void drawReflowGraph(uint8_t phase, uint16_t target, uint16_t peak,
   (void)timerUnused;
   tft.fillRect(PANEL_X, PANEL_Y, PANEL_W, PANEL_H, UI_BG);
   tft.fillRoundRect(PANEL_X, PANEL_Y, PANEL_W, PANEL_H, 18, UI_SURFACE);
-  tft.drawRoundRect(PANEL_X, PANEL_Y, PANEL_W, PANEL_H, 18, UI_CYAN);
+  drawRoundRectThick(PANEL_X, PANEL_Y, PANEL_W, PANEL_H, 18, UI_CYAN, 2);
 
   const int px0 = PANEL_X + 44;        // 60 (6 px wider left gutter for axis labels)
   const int py0 = PANEL_Y + 26;        // 188
@@ -277,7 +282,7 @@ static void drawReflowGraph(uint8_t phase, uint16_t target, uint16_t peak,
   for (int i = 0; i < 3; i++) {
     int gx, gy;
     toXY(0, (float)levels[i], gx, gy);
-    tft.drawFastHLine(px0, gy, pw, UI_LINE);
+    tft.fillRect(px0, gy, pw, 2, UI_LINE);
     char lbl[8];
     snprintf(lbl, sizeof(lbl), "%d", levels[i]);
     drawSmallRight(lbl, px0 - 5, gy, UI_MUTED);
@@ -304,10 +309,11 @@ static void drawReflowGraph(uint8_t phase, uint16_t target, uint16_t peak,
       int xa = x1 + dx * p / len, ya = y1 + dy * p / len;
       int xb = x1 + dx * p2 / len, yb = y1 + dy * p2 / len;
       tft.drawLine(xa, ya, xb, yb, UI_CYAN);
+      tft.drawLine(xa, ya + 1, xb, yb + 1, UI_CYAN);
     }
   }
 
-  // Actual temperature history (orange, 2 px)
+  // Actual temperature history (orange, 3 px)
   uint16_t n = appReflowHistoryCount();
   const AppReflowPoint* hist = appReflowHistory();
   if (n >= 2) {
@@ -318,11 +324,12 @@ static void drawReflowGraph(uint8_t phase, uint16_t target, uint16_t peak,
       if (i > 0) {
         tft.drawLine(prevX, prevY, x, y, UI_ACCENT);
         tft.drawLine(prevX, prevY + 1, x, y + 1, UI_ACCENT);
+        tft.drawLine(prevX, prevY + 2, x, y + 2, UI_ACCENT);
       }
       prevX = x;
       prevY = y;
     }
-    tft.fillCircle(prevX, prevY, 3, UI_ACCENT);
+    tft.fillCircle(prevX, prevY, 4, UI_ACCENT);
   }
 
   // Header: phase + target on the left, elapsed/total on the right
@@ -341,7 +348,7 @@ static void drawPanelRows(bool on, bool dyn, uint8_t focus, bool editing,
   tft.fillRect(PANEL_X, PANEL_Y, PANEL_W, PANEL_H, UI_BG);
   tft.fillRoundRect(PANEL_X, PANEL_Y, PANEL_W, PANEL_H, 18, UI_SURFACE);
   uint16_t outline = on ? (dyn ? UI_CYAN : UI_ACCENT) : UI_LINE;
-  tft.drawRoundRect(PANEL_X, PANEL_Y, PANEL_W, PANEL_H, 18, outline);
+  drawRoundRectThick(PANEL_X, PANEL_Y, PANEL_W, PANEL_H, 18, outline, 2);
 
   const char* labels[3] = { LABEL_PROFILE, LABEL_TARGET, LABEL_TIMER };
   for (int i = 0; i < 3; i++) {
@@ -351,8 +358,8 @@ static void drawPanelRows(bool on, bool dyn, uint8_t focus, bool editing,
     bool editingRow = focused && editing;
     if (focused) {
       tft.fillRoundRect(22, top, 276, 48, 12, UI_RAISED);
-      if (editingRow) tft.drawRoundRect(22, top, 276, 48, 12, UI_ACCENT);
-      tft.fillRoundRect(27, top + 14, 3, 20, 1, UI_ACCENT);
+      if (editingRow) drawRoundRectThick(22, top, 276, 48, 12, UI_ACCENT, 2);
+      tft.fillRoundRect(27, top + 14, 5, 20, 2, UI_ACCENT);
     }
     drawTextLeft(labels[i], 40, cy, &FreeSans9pt7b, focused ? UI_TEXT : UI_MUTED);
     uint16_t vcol = editingRow ? UI_ACCENT : (on ? UI_MUTED : UI_TEXT);
@@ -361,7 +368,7 @@ static void drawPanelRows(bool on, bool dyn, uint8_t focus, bool editing,
       for (int k = 0; k < APP_PROFILE_COUNT; k++) {
         bool selected = (k == profile);
         uint16_t dotCol = selected ? ((k == APP_REFLOW_PROFILE) ? UI_CYAN : UI_ACCENT) : UI_DIM;
-        tft.fillCircle(DOTS_X0 + k * DOTS_DX, cy, selected ? 4 : 2, dotCol);
+        tft.fillCircle(DOTS_X0 + k * DOTS_DX, cy, selected ? 4 : 3, dotCol);
       }
       char val[12];
       if (dyn) snprintf(val, sizeof(val), "RFLW");
@@ -383,8 +390,8 @@ static void drawTimerRowOnly(bool on, uint8_t focus, bool editing, const char* t
   if (focused) {
     // If the timer row is focused, redraw its highlight background/outline
     tft.fillRoundRect(22, 266, 276, 48, 12, UI_RAISED);
-    if (editingRow) tft.drawRoundRect(22, 266, 276, 48, 12, UI_ACCENT);
-    tft.fillRoundRect(27, 280, 3, 20, 1, UI_ACCENT);
+    if (editingRow) drawRoundRectThick(22, 266, 276, 48, 12, UI_ACCENT, 2);
+    tft.fillRoundRect(27, 280, 5, 20, 2, UI_ACCENT);
   }
   drawTextLeft(LABEL_TIMER, 40, 290, &FreeSans9pt7b, focused ? UI_TEXT : UI_MUTED);
   uint16_t vcol = editingRow ? UI_ACCENT : (on ? UI_MUTED : UI_TEXT);
@@ -398,11 +405,11 @@ static void drawAction(bool on, bool dyn, bool endState, uint8_t focus) {
     drawTextCenter("ON", 160, 373, &FreeSansBold24pt7b, UI_BG);
   } else {
     tft.fillRoundRect(16, 338, 288, 70, 35, UI_SURFACE);
-    drawRoundRectThick(16, 338, 288, 70, 35, endState ? UI_ACCENT : UI_LINE, endState ? 2 : 1);
+    drawRoundRectThick(16, 338, 288, 70, 35, endState ? UI_ACCENT : UI_LINE, endState ? 3 : 2);
     drawTextCenter(endState ? "END" : "OFF", 160, 373, &FreeSansBold24pt7b,
                    endState ? UI_ACCENT : UI_TEXT);
     if ((int)focus == APP_FOCUS_ACTION) {
-      drawRoundRectThick(11, 333, 298, 80, 40, UI_ACCENT, 2);
+      drawRoundRectThick(11, 333, 298, 80, 40, UI_ACCENT, 3);
     }
   }
 }

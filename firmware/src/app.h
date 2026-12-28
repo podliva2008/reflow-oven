@@ -12,8 +12,10 @@
 
 #define APP_TEMP_MIN        50
 #define APP_TEMP_MAX        320
-#define APP_TIME_MIN_M      1
-#define APP_TIME_MAX_M      180
+// Timer is edited in 1-second steps; limits stay 1 min .. 180 min so all
+// existing EEPROM presets and the web portal (minutes) remain compatible.
+#define APP_TIME_MIN_S      60
+#define APP_TIME_MAX_S      10800
 
 #define APP_REFLOW_TOTAL_SEC 240
 #define APP_REFLOW_HISTORY_MAX 256

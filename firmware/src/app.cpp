@@ -131,13 +131,14 @@ void appChange(int8_t d, uint8_t step) {
       break;
     }
     case APP_FOCUS_TIMER: {
-      long m = (long)(timeSetPowerOn / 60) + delta;
-      if (m < APP_TIME_MIN_M) m = APP_TIME_MIN_M;
-      if (m > APP_TIME_MAX_M) m = APP_TIME_MAX_M;
-      if (!appIsReflow()) preset[count_t_set].timeSet = (uint16_t)(m * 60);
-      timeSetPowerOn = (uint16_t)(m * 60);
+      // Edit in 1-second steps (delta is already in seconds).
+      long s = (long)timeSetPowerOn + delta;
+      if (s < APP_TIME_MIN_S) s = APP_TIME_MIN_S;
+      if (s > APP_TIME_MAX_S) s = APP_TIME_MAX_S;
+      if (!appIsReflow()) preset[count_t_set].timeSet = (uint16_t)s;
+      timeSetPowerOn = (uint16_t)s;
       timeSet = timeSetPowerOn;
-      Serial.printf("[APP] tmr %ldm\n", m);
+      Serial.printf("[APP] tmr %ld:%02ld (%lds)\n", s / 60, s % 60, s);
       break;
     }
     default:

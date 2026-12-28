@@ -16,7 +16,7 @@ The 5-pin rotary encoder replaces the touchscreen:
 |-----------|--------|-------|
 | PROFILE   | Select `P1..P8` or `REFLOW` (virtual profile, not stored in EEPROM) | Enter edit (profiles) / start-stop (ACTION) |
 | TEMP      | Change target temperature (while editing) | Enter editing |
-| TIMER     | Change timer minutes (while editing) | Enter editing |
+| TIMER     | Change timer in 1-second steps, 60 s .. 3 h (while editing) | Enter editing |
 | ACTION    | Toggle heat / start reflow | Toggle heat / start reflow |
 
 - Click in edit mode confirms and leaves edit mode for that row; rotating in
@@ -68,9 +68,16 @@ I2C pins); EEPROM bytes 192/193 that held touch calibration are unused.
   (not part of the firmware build): 9 profiles (P1..P8 + REFLOW), focus rows
   PROFILE / TEMP / TIMER / ACTION, reflow stages PREHEAT 150 °C 60 s,
   SOAK 180 °C 60 s, PEAK at profile peak 60 s, COOL 60 °C 60 s (240 s total),
-  reflow graph with history, IP line and encoder hints. Rendering is
-  region-diffed via `outTFT_Screen()` and only uses GFX free fonts (the
-  built-in font 1 is not compiled in; never call `setTextFont(1)`).
+  reflow graph with history, IP line and encoder hints. The dark palette
+  keeps orange/cyan accents; secondary gray tones (labels, hints, grid,
+  inactive dots, borders) are brightened and outlines, bars, dots and graph
+  strokes are thicker (2-5 px) so previously faint elements read better at
+  an angle.
+  While a static profile is running, the Timer row shows the remaining time
+  counting down (with a blinking colon), and the timer is edited in 1-second
+  steps (the web portal still edits whole minutes and rounds down on save).
+  Rendering is region-diffed via `outTFT_Screen()` and only uses GFX free
+  fonts (the built-in font 1 is not compiled in; never call `setTextFont(1)`).
 - **TM1637**: current temperature while heating; while idle it shows the
   active profile (`P1..P8`, `rEF`), the target temperature, or the timer
   `MM:SS` (with colon; `H:MM` + `F` above 99 min) depending on the focused
@@ -119,11 +126,14 @@ AP mode (`192.168.4.1`) if the network is not present.
 Verified on the bench device (serial logs and tests through temporary serial
 key injection, removed before committing):
 
-- Clean build (last: RAM 16.0 %, Flash 78.8 %).
+- Clean build (last: RAM 16.0 %, Flash 78.7 %).
 - Boot log: encoder idle levels, LittleFS, TM1637 init line, WS2812B init
   line, WiFi fallback.
 - Encoder state machine: nav cycle across all 4 focus rows, edit toggle,
   profile rotation P1..P8 -> REFLOW, target/timer changes, heat ON/OFF.
+- Timer: 1-second edit steps (`45:00` -> `45:01` -> `44:59`) and static-run
+  countdown of `timeSetPowerOn` (remaining seconds shown in the Timer field)
+  verified via temporary serial injection.
 - Reflow fix: selecting `REFLOW` and enabling heat no longer reboots; the
   earlier reset was the reflow graph drawing with the uncompiled built-in
   TFT_eSPI font 1.
@@ -139,7 +149,8 @@ Not verified on physical hardware yet:
 - Buzzer loudness/tone with the real active buzzer (duty change is in
   firmware, audible result not checked).
 - Visual TFT layout on the physical ILI9488: badge position, graph labels,
-  profile dot strip vs `RFLW`, colours.
+  profile dot strip vs `RFLW`, brighter secondary colors and stroke widths at
+  an angle, and the countdown timer field during a static run.
 - No automated test for the reflow profile timing on real hardware.
 
 ## Reflow crash fix notes
