@@ -8,6 +8,7 @@
 #include "pp_eeprom.h"
 #include "app.h"
 #include "encoder.h"
+#include "tm1637.h"
 
 DNSServer dnsServer;
 Ticker tickerSetPower;
@@ -119,6 +120,7 @@ void setup() {
   initTFT();
   readDataEEprom();
   appInit();
+  tm1637Init();
   
   tickerSetPower.attach_ms(50, setPOWER); // управления твердотелками по алгоритму Брезенхема
 
@@ -168,6 +170,7 @@ void loop() {
     get_temp();
     outTFT_Screen();
   }
+  tm1637Update(); // dirty-checked; only touches the TM1637 bus on change
   if (millis() - period_pid > periodPID) {
     period_pid = millis();
     PID_compute((float)tempetature/4);
