@@ -20,7 +20,7 @@ extern GyverPortal ui;
 #define PIN_MAX_SCK   26  // SPI SCK
 #define PIN_MAX_SO    33  // SPI MISO
 #define PIN_OUT_1     13  // верхние ТЭНы
-#define PIN_OUT_2     17  // нижние ТЭНы
+#define PIN_OUT_2     2   // нижние ТЭНы
 #define PIN_OUT_3     14  // конвекция
 #define PIN_OUT_4     21  // охлаждение камеры электроники
 #define PIN_SOUND     27  // пищалка
