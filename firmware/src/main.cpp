@@ -6,6 +6,8 @@
 #include <DNSServer.h>
 #include "web_portal.h"
 #include "pp_eeprom.h"
+#include "app.h"
+#include "encoder.h"
 
 DNSServer dnsServer;
 Ticker tickerSetPower;
@@ -105,6 +107,8 @@ void setup() {
   digitalWrite(PIN_MAX_SCK, LOW);
   pinMode(PIN_MAX_SO, INPUT);
 
+  encoderInit();
+
   Serial.flush();
   if (!LittleFS.begin()) {
     Serial.println("Err_FS");
@@ -114,20 +118,11 @@ void setup() {
   readSystemEEprom();
   initTFT();
   readDataEEprom();
-  maintainedTemperature = preset[count_t_set].t_Set;
-  timeSetPowerOn = preset[count_t_set].timeSet;
-  heat_up = preset[count_t_set].heat__up;
-  heat_dw = preset[count_t_set].heat__dw;
-  convection = preset[count_t_set].conv;
-  Kp = preset[count_t_set].Kp;
-  Ki = preset[count_t_set].Ki;
-  Kd = preset[count_t_set].Kd;
-  periodPID = preset[count_t_set].period;
-  errSumMax = preset[count_t_set].errSum;
+  appInit();
   
   tickerSetPower.attach_ms(50, setPOWER); // управления твердотелками по алгоритму Брезенхема
 
-  ledcSetup(sound, 2000, 10); ledcAttachPin(PIN_SOUND, sound); ledcWrite(sound, 0); // пищалка
+  ledcSetup(PIN_SOUND_CHANNEL, 2000, 10); ledcAttachPin(PIN_SOUND, PIN_SOUND_CHANNEL); ledcWrite(PIN_SOUND_CHANNEL, 0); // пищалка
 
   xTaskCreatePinnedToCore(
     setSOUND,         // Функция, содержащая код задачи
@@ -155,6 +150,19 @@ void setup() {
 void loop() {
   dnsServer.processNextRequest();
   ui.tick();
+
+  // Rotary encoder: rotation events + debounced click
+  encoderPoll();
+  int steps = encoderTakeSteps();
+  int stepCount = steps < 0 ? -steps : steps;
+  for (int i = 0; i < stepCount; i++) {
+    appRotate(steps > 0 ? 1 : -1);
+  }
+  if (encoderTakeClick()) {
+    initBuzzer();
+    appClick();
+  }
+
   if (millis() - periodGetTemp > 250) {
     periodGetTemp = millis();
     get_temp();
@@ -168,24 +176,7 @@ void loop() {
   }
   if (millis() - period_1S > 1000) {
     period_1S = millis();
-    if (tempSetComplite && heat_onoff) {
-      if (timeSetPowerOn > 0) timeSetPowerOn--;
-      else {
-        heat_onoff = false;
-        onoff_outTFT = true;
-        reStart = true;
-        settingAlarm = true;
-        initBuzzer(500, 5);
-        tempSetComplite = false;
-      }
-    } else if (heat_onoff) {
-      // если температура достигла заданной с погрешностью 1% - ставим признак начала отсчета таймера
-      if (((float)tempetature/4) >= (maintainedTemperature - (float)maintainedTemperature/100)) {
-        tempSetComplite = true;
-        settingAlarm = true;
-        initBuzzer(500, 1);
-      }
-    }
+    appTick1s();
   }
   // конвекция
   if (!convection) digitalWrite(PIN_OUT_3, LOW);

@@ -1,4 +1,5 @@
 #include "web_portal.h"
+#include "app.h"
 
 GP_SELECT sel_wifi("wifi_list");
 GP_PASS pas("pas");
@@ -172,14 +173,7 @@ void build() {
 void action() {
   if (ui.update("onoff")) {
     ui.answer(heat_onoff);
-    if (heat_onoff != heat_onoff_old) {
-      heat_onoff_old = heat_onoff;
-      onoff_outTFT = true;
-      if (!heat_onoff && timeSetPowerOn == 0) {
-        timeSetPowerOn = preset[count_t_set].timeSet;
-        timeSet = timeSetPowerOn;
-      }
-    }
+    if (heat_onoff != heat_onoff_old) appSetHeat(heat_onoff);
   }
   if (ui.update("t_set")) ui.answer(maintainedTemperature);
   if (ui.update("s_set")) {
@@ -196,46 +190,9 @@ void action() {
   if (ui.click()) {
     // по клику переписать пришедшие данные в переменные
     ui.clickBool("onoff", heat_onoff);
-    if (heat_onoff != heat_onoff_old) {
-      if (heat_onoff && timeSetPowerOn == 0) {
-        timeSetPowerOn = preset[count_t_set].timeSet;
-        timeSet = timeSetPowerOn;
-      }
-      heat_onoff_old = heat_onoff;
-      onoff_outTFT = true;
-    }
-    if (ui.clickSub("btn_dw") && !heat_onoff) {
-      if (count_t_set > 0) count_t_set--;
-      else count_t_set = 7;
-      maintainedTemperature = preset[count_t_set].t_Set;
-      timeSetPowerOn = preset[count_t_set].timeSet;
-      heat_up = preset[count_t_set].heat__up;
-      heat_dw = preset[count_t_set].heat__dw;
-      convection = preset[count_t_set].conv;
-      Kp = preset[count_t_set].Kp;
-      Ki = preset[count_t_set].Ki;
-      Kd = preset[count_t_set].Kd;
-      periodPID = preset[count_t_set].period;
-      errSumMax = preset[count_t_set].errSum;
-      tempSetComplite = false;
-      timeSet = timeSetPowerOn;
-    }
-    if (ui.clickSub("btn_up") && !heat_onoff) {
-      if (count_t_set < 7) count_t_set++;
-      else count_t_set = 0;
-      maintainedTemperature = preset[count_t_set].t_Set;
-      timeSetPowerOn = preset[count_t_set].timeSet;
-      heat_up = preset[count_t_set].heat__up;
-      heat_dw = preset[count_t_set].heat__dw;
-      convection = preset[count_t_set].conv;
-      Kp = preset[count_t_set].Kp;
-      Ki = preset[count_t_set].Ki;
-      Kd = preset[count_t_set].Kd;
-      periodPID = preset[count_t_set].period;
-      errSumMax = preset[count_t_set].errSum;
-      tempSetComplite = false;
-      timeSet = timeSetPowerOn;
-    }
+    if (heat_onoff != heat_onoff_old) appSetHeat(heat_onoff);
+    if (ui.clickSub("btn_dw") && !heat_onoff) appChangeProfile(-1);
+    if (ui.clickSub("btn_up") && !heat_onoff) appChangeProfile(1);
     for (int i = 0; i < 8; i++) {
       ui.clickInt("ts" + String(i + 1), preset[i].t_Set);
       ui.clickInt("ss" + String(i + 1), timeM[i]);

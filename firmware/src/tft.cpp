@@ -217,7 +217,7 @@ void outTFT_Screen() {
 
 void initBuzzer(uint16_t duration, int count) {
   if (duration == 0) {
-    ledcWrite(sound, 0);
+    ledcWrite(PIN_SOUND_CHANNEL, 0);
     settingAlarm = false;
     countBeep = 0;
     return;

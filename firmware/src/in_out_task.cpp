@@ -14,7 +14,7 @@ void setSOUND(void * pvParameters) {
             volume = (uint16_t)volumeAlarm * 10; // громкость события
             if (volume > 511) volume = 511;
           } 
-          ledcWrite(sound, volume);
+          ledcWrite(PIN_SOUND_CHANNEL, volume);
   
           pauseBeep = durationBeep;
         }
@@ -23,7 +23,7 @@ void setSOUND(void * pvParameters) {
       // пауза
       else {
         if (pauseBeep == durationBeepSave) { // первый проход для паузы пищалки
-          ledcWrite(sound, 0); // PIN, громкость
+          ledcWrite(PIN_SOUND_CHANNEL, 0);
           countBeep--;
           if (countBeep == 0) settingAlarm = false; // убираем признак максимальной громкости
         }
