@@ -9,6 +9,7 @@
 #include "app.h"
 #include "encoder.h"
 #include "tm1637.h"
+#include "ws2812.h"
 
 DNSServer dnsServer;
 Ticker tickerSetPower;
@@ -121,6 +122,7 @@ void setup() {
   readDataEEprom();
   appInit();
   tm1637Init();
+  ws2812Init();
   
   tickerSetPower.attach_ms(50, setPOWER); // управления твердотелками по алгоритму Брезенхема
 
@@ -171,6 +173,8 @@ void loop() {
     outTFT_Screen();
   }
   tm1637Update(); // dirty-checked; only touches the TM1637 bus on change
+  ws2812UpdateStatus(); // buffer status LEDs (dirty-checked)
+  ws2812Update();       // rate-limited RMT push when the buffer changed
   if (millis() - period_pid > periodPID) {
     period_pid = millis();
     PID_compute((float)tempetature/4);
