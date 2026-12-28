@@ -1,5 +1,6 @@
 #include "web_portal.h"
 #include "app.h"
+#include "tft.h"
 
 GP_SELECT sel_wifi("wifi_list");
 GP_PASS pas("pas");
@@ -229,7 +230,7 @@ void action() {
       rotate_tft_old = rotate_tft;
       if (rotate_tft) tft.setRotation(2); else tft.setRotation(0);
       onoff_outTFT = true;
-      tft.fillScreen(TFT_BLACK);
+      tftInvalidate();
     }
 
     if (ui.click("spdOnGrahp")) ui.clickBool("spdOnGrahp", plot_graph);
