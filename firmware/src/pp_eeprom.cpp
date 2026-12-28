@@ -53,8 +53,6 @@ void initEEPROM() {
     preset[7].heat__up = 1; preset[7].heat__dw = 1; preset[7].conv = 1;
     invert_tft = 0;
     rotate_tft = 0;
-    rotate_touch = 0;
-    invert_x_touch = 0;
     writeDataEEprom();
     EEPROM.commit();
   }
@@ -66,8 +64,8 @@ void readSystemEEprom() {
   WiFi_password = readString_m(100);
   invert_tft = EEPROM.readBool(190); invert_tft_old = invert_tft;
   rotate_tft = EEPROM.readBool(191); rotate_tft_old = rotate_tft;
-  rotate_touch = EEPROM.readBool(192); rotate_touch_old = rotate_touch;
-  invert_x_touch = EEPROM.readBool(193); invert_x_touch_old = invert_x_touch;
+  // EEPROM bytes 192/193 were used by the removed touchscreen calibration;
+  // they are intentionally left untouched for backward compatibility.
 }
 void writeSystemEEprom() {
   writeString_m(0, WiFi_ssidAP);
@@ -75,8 +73,6 @@ void writeSystemEEprom() {
   writeString_m(100, WiFi_password);
   EEPROM.writeBool(190, invert_tft);
   EEPROM.writeBool(191, rotate_tft);
-  EEPROM.writeBool(192, rotate_touch);
-  EEPROM.writeBool(193, invert_x_touch);
   write_eep_system = false;
 }
 void readDataEEprom() {

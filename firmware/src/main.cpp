@@ -155,7 +155,6 @@ void setup() {
 void loop() {
   dnsServer.processNextRequest();
   ui.tick();
-  touchLoop();
   if (millis() - periodGetTemp > 250) {
     periodGetTemp = millis();
     get_temp();

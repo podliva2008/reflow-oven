@@ -9,8 +9,7 @@ void setSOUND(void * pvParameters) {
       // одиночный писк
       if (durationBeep > 0) {
         if (durationBeep == durationBeepSave) { // первый проход для запуска пищалки
-          uint16_t volume = 50; // громкость тачскрина
-          touch_Beep = false;
+          uint16_t volume = 50; // базовая громкость нажатия
           if (settingAlarm) {
             volume = (uint16_t)volumeAlarm * 10; // громкость события
             if (volume > 511) volume = 511;

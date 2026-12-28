@@ -21,18 +21,10 @@ uint16_t durationBeep;
 uint16_t durationBeepSave;
 bool settingAlarm = false;
 uint8_t volumeAlarm = 50;
-uint16_t touch_X;
-uint16_t touch_Y;
-bool touch_Beep;
-bool touch_Press;
 bool invert_tft;
 bool rotate_tft;
-bool rotate_touch;
-bool invert_x_touch;
 bool invert_tft_old;
 bool rotate_tft_old;
-bool rotate_touch_old;
-bool invert_x_touch_old;
 uint16_t maintainedTemperature = 75;
 uint16_t timeSetPowerOn = 2700; // 45 * 60
 uint16_t timeSet = 2700;

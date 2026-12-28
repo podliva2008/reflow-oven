@@ -8,20 +8,8 @@ void initTFT() {
   else tft.setRotation(0);
 
   // Очистка экрана под разрешение ILI9488 (320x480)
-  tft.fillRect(0, 0, 320, 480, TFT_BLACK);
+  tft.fillScreen(TFT_BLACK);
   tft.setTextFont(1);
-
-  // Калибровка тачскрина (массив из 5 значений)
-  uint16_t ir = 0;
-  if (rotate_touch) {
-    if (invert_x_touch) ir = 0;
-    else ir = 2;
-  } else {
-    if (invert_x_touch) ir = 6;
-    else ir = 4;
-  }
-  uint16_t par[5] = {435, 3340, 365, 3270, ir};
-  tft.setTouch(par);
 }
 
 void drawScreenBigNumS(uint16_t x, uint16_t y, uint8_t num, uint16_t color, uint16_t bgcolor) {
@@ -237,98 +225,4 @@ void initBuzzer(uint16_t duration, int count) {
   durationBeep = duration / 10;
   durationBeepSave = durationBeep;
   if (count > 0) countBeep = count;
-}
-
-void touchLoop() {
-  // Контроль нажатия
-  static bool tch = true;
-  static uint32_t timeTouch = 0;
-
-  // 1. Порог Z снижен до 300 (для ILI9488 это более надежно)
-  uint16_t z_raw = tft.getTouchRawZ();
-
-  if (z_raw >= 300 && timeTouch < millis()) {
-    if (tch) { 
-      tft.getTouchRaw(&touch_X, &touch_Y);
-      tft.convertRawXY(&touch_X, &touch_Y);
-      tch = false;
-      touch_Beep = true;
-
-      // Дебаг: печать сырых и конвертированных координат
-      Serial.printf("[TOUCH ILI9488] Нажатие зафиксировано! X: %d, Y: %d (Z-raw: %d)\n", touch_X, touch_Y, z_raw);
-    }
-    timeTouch = millis() + 250;
-    touch_Press = true;
-  }
-  else if (z_raw < 300) {
-    tch = true;
-  }
-
-  // Если нажатие зафиксировано, обрабатываем
-  if (touch_Press && touch_Beep) {
-
-    // --- ЗОНА 1: Выбор нагрева UP, DW, UP+DW (Верхняя область Y < 120) ---
-    /*
-    if (touch_Y < 120 && !heat_onoff) { 
-      initBuzzer();
-      if (head_up && !head_dw) { head_up = 0; head_dw = 1; }
-      else if (!head_up && head_dw) { head_up = 1; head_dw = 1; }
-      else  { head_up = 1; head_dw = 0; }
-    }
-    */
-
-    // --- ЗОНА 2: Температура поддержания / Профили ---
-    // Раньше на ILI9341 было: Y от 100 до 220, X разделялся по 118
-    // Масштабируем для ILI9488: Y от 150 до 330, X разделяется по 160
-    if (touch_Y >= 150 && touch_Y <= 330 && !heat_onoff) { 
-      initBuzzer();
-      
-      if (touch_X > 160) { // Правая часть экрана (Вперед)
-        if (count_t_set < 7) count_t_set++;
-        else count_t_set = 0;
-        Serial.printf("[TOUCH] Профиль переключен ВПЕРЕД: %d\n", count_t_set);
-      } else {             // Левая часть экрана (Назад)
-        if (count_t_set > 0) count_t_set--;
-        else count_t_set = 7;
-        Serial.printf("[TOUCH] Профиль переключен НАЗАД: %d\n", count_t_set);
-      }
-
-      maintainedTemperature = preset[count_t_set].t_Set;
-      timeSetPowerOn        = preset[count_t_set].timeSet;
-      heat_up               = preset[count_t_set].heat__up;
-      heat_dw               = preset[count_t_set].heat__dw;
-      convection            = preset[count_t_set].conv;
-      Kp                    = preset[count_t_set].Kp;
-      Ki                    = preset[count_t_set].Ki;
-      Kd                    = preset[count_t_set].Kd;
-      periodPID             = preset[count_t_set].period;
-      errSumMax             = preset[count_t_set].errSum;
-
-      tempSetComplite = false;
-      timeSet = timeSetPowerOn;
-    }
-
-    // --- ЗОНА 3: Кнопка Старт / Стоп (ON - OFF) ---
-    // Раньше на ILI9341 было: Y > 230
-    // Масштабируем для ILI9488: Y > 345
-    if (touch_Y > 345) { 
-      initBuzzer();
-      onoff_outTFT = true;
-      
-      if (heat_onoff) {
-        heat_onoff = false;
-        Serial.println("[TOUCH] Нагрев ВЫКЛЮЧЕН");
-      } else {
-        heat_onoff = true;
-        Serial.println("[TOUCH] Нагрев ВКЛЮЧЕН");
-        if (timeSetPowerOn == 0) { // перезаведем таймер при повторном запуске
-          timeSetPowerOn = preset[count_t_set].timeSet;
-          timeSet = timeSetPowerOn;
-        }
-      }
-    }
-
-    // Сбрасываем триггер обработки
-    touch_Press = false;
-  }
 }

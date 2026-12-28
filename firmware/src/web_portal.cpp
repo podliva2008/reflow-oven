@@ -147,14 +147,6 @@ void build() {
         GP.LABEL("Разворот экрана на 180°");
         GP.SWITCH("rotate__tft", rotate_tft, GP_RED);
       );
-      M_BOX(
-        GP.LABEL("Разворот тачскрина на 180°");
-        GP.SWITCH("rotate__touch", rotate_touch, GP_RED);
-      );
-      M_BOX(
-        GP.LABEL("Инверсия оси X тачскрина");
-        GP.SWITCH("invert__x__touch", invert_x_touch, GP_RED);
-      );
       GP.HR();
       GP.BREAK();
       GP.BREAK();
@@ -280,23 +272,7 @@ void action() {
       rotate_tft_old = rotate_tft;
       if (rotate_tft) tft.setRotation(2); else tft.setRotation(0);
       onoff_outTFT = true;
-      tft.fillRect(0, 0, 240, 320, TFT_BLACK);
-    }
-    ui.clickBool("rotate__touch", rotate_touch);
-    ui.clickBool("invert__x__touch", invert_x_touch);
-    if (invert_x_touch_old != invert_x_touch || rotate_touch_old != rotate_touch) {
-      invert_x_touch_old = invert_x_touch;
-      rotate_touch_old = rotate_touch;
-      uint16_t ir = 0;
-      if (rotate_touch) {
-        if (invert_x_touch) ir = 0;
-        else ir = 2;
-      } else {
-        if (invert_x_touch) ir = 6;
-        else ir = 4;
-      }
-      uint16_t par[5] = {435, 3340, 365, 3270, ir};
-      tft.setTouch(par);
+      tft.fillScreen(TFT_BLACK);
     }
 
     if (ui.click("spdOnGrahp")) ui.clickBool("spdOnGrahp", plot_graph);
