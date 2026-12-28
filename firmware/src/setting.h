@@ -32,7 +32,6 @@ extern int countBeep;
 extern uint16_t durationBeep;
 extern uint16_t durationBeepSave;
 extern bool settingAlarm;
-extern uint8_t volumeAlarm;
 extern bool invert_tft;
 extern bool rotate_tft;
 extern bool invert_tft_old;

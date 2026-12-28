@@ -20,7 +20,6 @@ int countBeep;
 uint16_t durationBeep;
 uint16_t durationBeepSave;
 bool settingAlarm = false;
-uint8_t volumeAlarm = 50;
 bool invert_tft;
 bool rotate_tft;
 bool invert_tft_old;

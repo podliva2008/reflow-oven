@@ -1,5 +1,12 @@
 #include "in_out_task.h"
 
+// Active buzzer: it has its own oscillator, so software cannot set the pitch
+// (the LEDC 2 kHz frequency is irrelevant to the tone; it only chops the drive
+// voltage). Loudness is controlled by the PWM duty (10-bit, 0..1023): higher
+// duty = higher average voltage = louder. 1023 is a constant HIGH = loudest.
+static const uint16_t BUZZER_DUTY_EVENT = 700;  // ~68% duty: rotation / click feedback
+static const uint16_t BUZZER_DUTY_ALARM = 1023; // 100% duty: temp reached / cycle done
+
 // обработка звука
 void setSOUND(void * pvParameters) {
   (void) pvParameters;
@@ -9,11 +16,7 @@ void setSOUND(void * pvParameters) {
       // одиночный писк
       if (durationBeep > 0) {
         if (durationBeep == durationBeepSave) { // первый проход для запуска пищалки
-          uint16_t volume = 50; // базовая громкость нажатия
-          if (settingAlarm) {
-            volume = (uint16_t)volumeAlarm * 10; // громкость события
-            if (volume > 511) volume = 511;
-          } 
+          uint16_t volume = settingAlarm ? BUZZER_DUTY_ALARM : BUZZER_DUTY_EVENT;
           ledcWrite(PIN_SOUND_CHANNEL, volume);
   
           pauseBeep = durationBeep;

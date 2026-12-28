@@ -126,6 +126,8 @@ void setup() {
   
   tickerSetPower.attach_ms(50, setPOWER); // управления твердотелками по алгоритму Брезенхема
 
+  // Active buzzer: tone is generated inside the buzzer, so LEDC frequency does
+  // not set the pitch; LEDC is only used as a duty-controlled driver (loudness).
   ledcSetup(PIN_SOUND_CHANNEL, 2000, 10); ledcAttachPin(PIN_SOUND, PIN_SOUND_CHANNEL); ledcWrite(PIN_SOUND_CHANNEL, 0); // пищалка
 
   xTaskCreatePinnedToCore(
@@ -158,12 +160,20 @@ void loop() {
   // Rotary encoder: rotation events + debounced click
   encoderPoll();
   int steps = encoderTakeSteps();
-  int stepCount = steps < 0 ? -steps : steps;
-  for (int i = 0; i < stepCount; i++) {
-    appRotate(steps > 0 ? 1 : -1);
+  if (steps != 0) {
+    int stepCount = steps < 0 ? -steps : steps;
+    for (int i = 0; i < stepCount; i++) {
+      appRotate(steps > 0 ? 1 : -1);
+    }
+    // Short beep per rotation event. Rotation is ignored while heating, and
+    // an alarm sequence in progress must not be cut short, so only beep when
+    // the buzzer is idle and the rotation actually changed something.
+    if (!heat_onoff && countBeep == 0) {
+      initBuzzer(BUZZER_STEP_MS);
+    }
   }
   if (encoderTakeClick()) {
-    initBuzzer();
+    if (countBeep == 0) initBuzzer(BUZZER_CLICK_MS);
     appClick();
   }
 
