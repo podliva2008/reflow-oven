@@ -28,6 +28,12 @@ static const int16_t SCREEN_W = 320;
 static const int16_t TEMP_BASE = 114; // baseline shifted up 4 px vs sim to clear badge
 static const int16_t TEMP_TOP  = 82;  // top of the "C" block (TEMP_BASE - 32)
 static const int16_t PANEL_X = 16, PANEL_Y = 162, PANEL_W = 288, PANEL_H = 158;
+// Reflow badge sits between the temperature (bottom ~116) and the PWR bar (y 148):
+// moved 5 px down vs the simulator so it is vertically centered in that gap.
+static const int16_t BADGE_X = 88, BADGE_Y = 123, BADGE_W = 144, BADGE_H = 18;
+// Dot strip in the Profile row: 9 dots spaced 8 px from x=100 to x=164 so the
+// widest value ("RFLW", starts ~x=177 in FreeSansBold18pt7b) never touches it.
+static const int16_t DOTS_X0 = 100, DOTS_DX = 8;
 
 static const char* const LABEL_PROFILE = "Profile";
 static const char* const LABEL_TARGET  = "Target";
@@ -75,10 +81,11 @@ static void drawTextCenter(const char* str, int x, int y, const GFXfont* font, u
   tft.drawString(str, x, y);
 }
 
-// Same as above but with the built-in 6x8 font (used for tiny mono text)
+// Small right-aligned label (reflow graph axis values).
+// NOTE: only GFX free fonts are compiled in (LOAD_GFXFF=1 without LOAD_GLCD),
+// so the built-in font 1 must never be used for drawing.
 static void drawSmallRight(const char* str, int x, int y, uint16_t color) {
-  tft.setTextFont(1);
-  tft.setTextSize(1);
+  tft.setFreeFont(&FreeSans9pt7b);
   tft.setTextColor(color);
   tft.setTextDatum(MR_DATUM);
   tft.drawString(str, x, y);
@@ -206,10 +213,10 @@ static void drawTemp(int data) {
 
 static void drawPwr(bool on, bool dyn, uint8_t percent) {
   uint8_t pw = on ? percent : 0;
-  // Clear without touching the badge area (x 88..232, y 118..136).
-  tft.fillRect(0, 124, 88, 28, UI_BG);
-  tft.fillRect(232, 124, 88, 28, UI_BG);
-  tft.fillRect(0, 137, SCREEN_W, 15, UI_BG);
+  // Clear without touching the badge area (x 88..231, y 123..140).
+  tft.fillRect(0, BADGE_Y, BADGE_X, 28, UI_BG);
+  tft.fillRect(BADGE_X + BADGE_W, BADGE_Y, SCREEN_W - (BADGE_X + BADGE_W), 28, UI_BG);
+  tft.fillRect(0, BADGE_Y + BADGE_H, SCREEN_W, 148 - (BADGE_Y + BADGE_H) + 3, UI_BG);
 
   drawTextLeft("PWR", 24, 134, &FreeSans9pt7b, UI_MUTED);
   char pct[8];
@@ -225,17 +232,19 @@ static void drawPwr(bool on, bool dyn, uint8_t percent) {
 }
 
 static void drawBadge(bool dyn, uint8_t phase) {
-  // Badge region x 88..231, y 118..135
-  tft.fillRect(88, 118, 144, 18, UI_BG);
+  // Badge region x 88..231, y 123..140
+  tft.fillRect(BADGE_X, BADGE_Y, BADGE_W, BADGE_H, UI_BG);
   if (!dyn) return;
   ReflowPhase p = (ReflowPhase)phase;
   bool cyanPhase = (p == REFLOW_PREHEAT || p == REFLOW_SOAK || p == REFLOW_COOL);
   uint16_t badgeCol = cyanPhase ? UI_CYAN : UI_ACCENT;
-  tft.fillRoundRect(88, 118, 144, 18, 9, UI_RAISED);
-  tft.drawRoundRect(88, 118, 144, 18, 9, badgeCol);
-  char txt[24];
-  snprintf(txt, sizeof(txt), "REFLOW %s", appReflowPhaseName());
-  drawTextCenter(txt, 160, 127, &FreeSans9pt7b, badgeCol);
+  tft.fillRoundRect(BADGE_X, BADGE_Y, BADGE_W, BADGE_H, 9, UI_RAISED);
+  tft.drawRoundRect(BADGE_X, BADGE_Y, BADGE_W, BADGE_H, 9, badgeCol);
+  // Phase name only: "REFLOW READY/PREHEAT" with the available GFX fonts is
+  // 142..164 px wide and does not fit inside the 144 px badge. The active
+  // profile (RFLW) is already shown in the Profile row / graph.
+  const char* txt = appReflowPhaseName();
+  drawTextCenter(txt, 160, BADGE_Y + BADGE_H / 2, &FreeSans9pt7b, badgeCol);
 }
 
 static void drawReflowGraph(uint8_t phase, uint16_t target, uint16_t peak,
@@ -245,9 +254,9 @@ static void drawReflowGraph(uint8_t phase, uint16_t target, uint16_t peak,
   tft.fillRoundRect(PANEL_X, PANEL_Y, PANEL_W, PANEL_H, 18, UI_SURFACE);
   tft.drawRoundRect(PANEL_X, PANEL_Y, PANEL_W, PANEL_H, 18, UI_CYAN);
 
-  const int px0 = PANEL_X + 38;        // 54
+  const int px0 = PANEL_X + 44;        // 60 (6 px wider left gutter for axis labels)
   const int py0 = PANEL_Y + 26;        // 188
-  const int pw  = PANEL_W - 54;        // 234
+  const int pw  = PANEL_W - 60;        // 228 (same right edge x=288)
   const int ph  = PANEL_H - 46;        // 112
   const int totalDur = APP_REFLOW_TOTAL_SEC;
   const int maxT = (peak + 15 > 260) ? (peak + 15) : 260;
@@ -319,12 +328,12 @@ static void drawReflowGraph(uint8_t phase, uint16_t target, uint16_t peak,
   // Header: phase + target on the left, elapsed/total on the right
   char left[32];
   snprintf(left, sizeof(left), "%s TGT %uC", appReflowPhaseName(), (unsigned)target);
-  drawTextLeft(left, PANEL_X + 14, PANEL_Y + 14, &FreeMono9pt7b, UI_CYAN);
+  drawTextLeft(left, PANEL_X + 14, PANEL_Y + 14, &FreeSans9pt7b, UI_CYAN);
   char right[20];
   unsigned em = elapsed / 60;
   unsigned es = elapsed % 60;
   snprintf(right, sizeof(right), "%u:%02u/%u:00", em, es, (unsigned)(totalDur / 60));
-  drawTextRight(right, PANEL_X + PANEL_W - 14, PANEL_Y + 14, &FreeMono9pt7b, UI_MUTED);
+  drawTextRight(right, PANEL_X + PANEL_W - 14, PANEL_Y + 14, &FreeSans9pt7b, UI_MUTED);
 }
 
 static void drawPanelRows(bool on, bool dyn, uint8_t focus, bool editing,
@@ -352,7 +361,7 @@ static void drawPanelRows(bool on, bool dyn, uint8_t focus, bool editing,
       for (int k = 0; k < APP_PROFILE_COUNT; k++) {
         bool selected = (k == profile);
         uint16_t dotCol = selected ? ((k == APP_REFLOW_PROFILE) ? UI_CYAN : UI_ACCENT) : UI_DIM;
-        tft.fillCircle(118 + k * 10, cy, selected ? 4 : 2, dotCol);
+        tft.fillCircle(DOTS_X0 + k * DOTS_DX, cy, selected ? 4 : 2, dotCol);
       }
       char val[12];
       if (dyn) snprintf(val, sizeof(val), "RFLW");
@@ -424,7 +433,7 @@ void initTFT() {
   else tft.setRotation(0);
 
   tft.fillScreen(UI_BG);
-  tft.setTextFont(1);
+  tft.setFreeFont(&FreeSans9pt7b);
   s_cache.valid = false;
 }
 
