@@ -1,5 +1,6 @@
 #include "tft.h"
 #include "app.h"
+#include "buttons.h"
 #include "fonts_ru.h"
 #include <math.h>
 #include <string.h>
@@ -105,6 +106,8 @@ struct SettingsSnap {
   bool invert;
   bool rotate;
   bool savedWifi;
+  uint8_t btnMask;              // live pressed buttons (only on the КНОПКИ screen)
+  uint8_t btnPins[BTN_COUNT];   // current sensor button pin assignment
   int tempData;
   uint32_t pidPeriod;
   float kp, ki, kd;
@@ -651,6 +654,10 @@ static void buildSettingsSnap(SettingsSnap& s, AppScreen scr) {
   s.errSum = errSumMax;
   s.invert = invert_tft;
   s.rotate = rotate_tft;
+  for (uint8_t i = 0; i < BTN_COUNT; i++) {
+    s.btnPins[i] = buttonsGetPin(i);
+    if (scr == APP_SCREEN_BUTTONS && buttonsIsPressed(i)) s.btnMask |= (uint8_t)(1u << i);
+  }
   snprintf(s.savedSsid, sizeof(s.savedSsid), "%s", WiFi_ssid.c_str());
   s.savedWifi = (WiFi_ssid.length() > 0);
   s.scanRunning = appWifiScanning();
@@ -673,7 +680,7 @@ static void buildSettingsSnap(SettingsSnap& s, AppScreen scr) {
 
 static void drawSettingsRoot(const SettingsSnap& s) {
   static const char* const items[APP_SETTINGS_ITEM_COUNT] = {
-    "ТЭНЫ", "PID", "WiFi", "ДИСПЛЕЙ", "КАЛИБРОВКА", "НАЗАД"
+    "ТЭНЫ", "PID", "WiFi", "ДИСПЛЕЙ", "КНОПКИ", "КАЛИБРОВКА", "НАЗАД"
   };
   drawScreenHeader("НАСТРОЙКИ", nullptr);
   int top0 = listTopForCount(APP_SETTINGS_ITEM_COUNT);
@@ -694,7 +701,7 @@ static void drawSettingsRoot(const SettingsSnap& s) {
       snprintf(val, sizeof(val), "Kp %.2f", s.kp);
     } else if (i == 2) {
       snprintf(val, sizeof(val), "%s", wifiStateShort(s.wifiState));
-    } else if (i == 4) {
+    } else if (i == 5) {
       snprintf(val, sizeof(val), "СКОРО");
       vcol = UI_DIM;
     }
@@ -929,6 +936,64 @@ static void drawSettingsWifiPass(const SettingsSnap& s) {
   }
 }
 
+// НАСТРОЙКИ -> КНОПКИ: pin assignment for the 4 sensor buttons plus a live
+// input test card. Physical button presses do not trigger any action on this
+// screen (see appButton), so each pad can be identified safely.
+static void drawSettingsButtons(const SettingsSnap& s) {
+  static const char* const items[APP_BUTTONS_ITEM_COUNT] = {
+    "ВВЕРХ", "ВНИЗ", "ПЛЮС", "МИНУС", "НАЗАД"
+  };
+  static const char* const pressNames[BTN_COUNT] = {
+    "ВВЕРХ", "ВНИЗ", "ПЛЮС", "МИНУС"
+  };
+  drawScreenHeader("КНОПКИ", nullptr);
+
+  // Live test card
+  tft.fillRoundRect(16, 48, 288, 72, 12, UI_SURFACE);
+  tft.drawRoundRect(16, 48, 288, 72, 12, UI_LINE);
+  drawTextCenter("НАЖМИТЕ КНОПКУ", 160, 66, &RuSans18, UI_MUTED);
+  int pressed = -1;
+  for (uint8_t i = 0; i < BTN_COUNT; i++) {
+    if (s.btnMask & (uint8_t)(1u << i)) {
+      pressed = (int)i;
+      break;
+    }
+  }
+  if (pressed >= 0) {
+    char line[40];
+    snprintf(line, sizeof(line), "НАЖАТО: %s", pressNames[pressed]);
+    drawTextCenter(line, 160, 94, &RuSansBold18, UI_CYAN);
+  } else {
+    drawTextCenter("НЕТ НАЖАТИЯ", 160, 94, &RuSansBold18, UI_DIM);
+  }
+
+  const int top0 = 130;
+  for (int i = 0; i < APP_BUTTONS_ITEM_COUNT; i++) {
+    int top = top0 + i * (LIST_ROW_H + LIST_ROW_GAP);
+    int cy = top + LIST_ROW_H / 2 - 1;
+    bool focused = (s.focus == i);
+    bool isBack = (i == APP_BUTTONS_ITEM_COUNT - 1);
+    drawRowBg(top, LIST_ROW_H, focused);
+    if (isBack) {
+      drawTextLeft(items[i], 36, cy, &RuSansBold18, focused ? UI_TEXT : UI_MUTED);
+      continue;
+    }
+    bool live = (s.btnMask & (uint8_t)(1u << i)) != 0;
+    bool editingRow = focused && s.editing;
+    drawTextLeft(items[i], 36, cy, &RuSansBold18,
+                 live ? UI_CYAN : (focused ? UI_TEXT : UI_MUTED));
+    char pinText[12];
+    snprintf(pinText, sizeof(pinText), "GPIO%u", (unsigned)s.btnPins[i]);
+    uint16_t vcol = editingRow ? UI_ACCENT : (live ? UI_CYAN : UI_TEXT);
+    drawTextRight(pinText, 288, cy, &RuSansBold18, vcol);
+    if (editingRow) {
+      tft.setFreeFont(&RuSansBold18);
+      int vw = tft.textWidth(pinText);
+      tft.fillRect(288 - vw, top + 35, vw, 2, UI_ACCENT);
+    }
+  }
+}
+
 static void drawCalibTemp(int tempData) {
   char buf[16];
   formatCalibTemp(buf, sizeof(buf), tempData);
@@ -958,6 +1023,7 @@ static void drawSettingsFull(const SettingsSnap& s) {
     case APP_SCREEN_WIFI_NETS: drawSettingsWifiNets(s); break;
     case APP_SCREEN_WIFI_PASS: drawSettingsWifiPass(s); break;
     case APP_SCREEN_DISPLAY:   drawSettingsDisplay(s); break;
+    case APP_SCREEN_BUTTONS:   drawSettingsButtons(s); break;
     case APP_SCREEN_CALIB:     drawSettingsCalib(s); break;
     default: break;
   }

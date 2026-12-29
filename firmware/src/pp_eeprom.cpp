@@ -1,4 +1,5 @@
 #include "pp_eeprom.h"
+#include "buttons.h"
 
 /*
 мои настройки:        kP    kI    kD
@@ -13,7 +14,10 @@
 */
 
 // EEPROM layout:
-//   0..191   system strings / flags (WiFi, AP SSID, TFT invert/rotate)
+//   0..147   WiFi/AP strings
+//   190..191 TFT invert / rotate 180 flags
+//   192..193 reserved (former touchscreen calibration, left untouched)
+//   194..197 sensor button pins (up / down / plus / minus), 198 = magic 0x5A
 //   200..391 8 static presets, 24 bytes each (legacy layout preserved)
 //   392..415 dynamic reflow ("ПАЙКА") preset, 24 bytes
 //   416      reflow preset magic byte (0xA5)
@@ -22,6 +26,9 @@ static const int PRESET_STRIDE = 24;
 static const int REFLOW_BASE = 392;
 static const int REFLOW_MAGIC_ADDR = 416;
 static const uint8_t REFLOW_MAGIC = 0xA5;
+static const int BUTTONS_ADDR = 194;
+static const int BUTTONS_MAGIC_ADDR = 198;
+static const uint8_t BUTTONS_MAGIC = 0x5A;
 
 static void reflowPresetDefaults(PR_t& p) {
   p.timeSet = 240;
@@ -132,6 +139,19 @@ void readSystemEEprom() {
   rotate_tft = EEPROM.readBool(191); rotate_tft_old = rotate_tft;
   // EEPROM bytes 192/193 were used by the removed touchscreen calibration;
   // they are intentionally left untouched for backward compatibility.
+
+  // Sensor button pin assignment (validated; falls back to the defaults when
+  // the magic is missing/corrupted or the pins are invalid/duplicated).
+  uint8_t btnPins[BTN_COUNT];
+  for (int i = 0; i < BTN_COUNT; i++) btnPins[i] = EEPROM.read(BUTTONS_ADDR + i);
+  if (EEPROM.read(BUTTONS_MAGIC_ADDR) == BUTTONS_MAGIC && buttonsPinsValid(btnPins)) {
+    buttonsSetPins(btnPins);
+  } else {
+    // Existing EEPROM without the magic: use factory defaults and persist
+    // them on the next loop so the mapping survives the next reboot.
+    buttonsResetDefaults();
+    write_eep_system = true;
+  }
 }
 void writeSystemEEprom() {
   writeString_m(0, WiFi_ssidAP);
@@ -139,6 +159,8 @@ void writeSystemEEprom() {
   writeString_m(100, WiFi_password);
   EEPROM.writeBool(190, invert_tft);
   EEPROM.writeBool(191, rotate_tft);
+  for (int i = 0; i < BTN_COUNT; i++) EEPROM.write(BUTTONS_ADDR + i, buttonsGetPin((uint8_t)i));
+  EEPROM.write(BUTTONS_MAGIC_ADDR, BUTTONS_MAGIC);
   write_eep_system = false;
 }
 void readDataEEprom() {

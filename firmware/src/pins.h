@@ -10,7 +10,7 @@
 // Touch was removed, so GPIO16 (former TOUCH_CS) is now free.
 //
 // No pin below conflicts with the display, MAX6675, SSR/heater outputs,
-// convection/fan, buzzer or the TFT_eSPI SPI bus.
+// convection/fan, buzzer, encoder, TM1637, WS2812B or the TFT_eSPI SPI bus.
 // -----------------------------------------------------------------------------
 
 // MAX6675 thermocouple (bit-banged SPI)
@@ -22,7 +22,17 @@
 #define PIN_OUT_1           13  // top heaters (SSR / driver)
 #define PIN_OUT_2           2   // bottom heaters (SSR / driver)
 #define PIN_OUT_3           14  // convection fan
-#define PIN_OUT_4           21  // electronics chamber cooling
+// NOTE: the former PIN_OUT_4 (GPIO21, electronics chamber cooling) was
+// removed: the cooling fan is now constantly powered on (not firmware
+// controlled) and GPIO21 is used as an input for a sensor button.
+
+// 4 external sensor buttons (digital outputs, active HIGH, 3.3 V).
+// Pins are reassignable at runtime in НАСТРОЙКИ -> КНОПКИ and stored in EEPROM
+// (bytes 194..197, magic at 198); these are the factory defaults:
+#define PIN_BTN_UP_DEFAULT     21
+#define PIN_BTN_DOWN_DEFAULT   22
+#define PIN_BTN_PLUS_DEFAULT   32
+#define PIN_BTN_MINUS_DEFAULT  36  // VP, input-only (no internal pull resistors)
 
 // Buzzer (LEDC PWM)
 #define PIN_SOUND           27  // buzzer

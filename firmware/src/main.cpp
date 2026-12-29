@@ -8,6 +8,7 @@
 #include "pp_eeprom.h"
 #include "app.h"
 #include "encoder.h"
+#include "buttons.h"
 #include "tm1637.h"
 #include "ws2812.h"
 
@@ -109,8 +110,8 @@ void setup() {
   digitalWrite(PIN_OUT_2, LOW);
   pinMode(PIN_OUT_3, OUTPUT);
   digitalWrite(PIN_OUT_3, LOW);
-  pinMode(PIN_OUT_4, OUTPUT);
-  digitalWrite(PIN_OUT_4, LOW);
+  // GPIO21 (former cooling output PIN_OUT_4) is now a sensor button input;
+  // the electronics cooling fan is constantly powered on.
   pinMode(PIN_SOUND, OUTPUT);
   digitalWrite(PIN_SOUND, LOW);
   pinMode(PIN_MAX_CS, OUTPUT);
@@ -127,7 +128,8 @@ void setup() {
   } else Serial.println("Ok_FS");
 
   initEEPROM();
-  readSystemEEprom();
+  readSystemEEprom();   // also loads the sensor button pin assignment
+  buttonsInit();
   initTFT();
   readDataEEprom();
   appInit();
@@ -186,6 +188,17 @@ void loop() {
   if (encoderTakeClick()) {
     if (countBeep == 0) initBuzzer(BUZZER_CLICK_MS);
     appClick();
+  }
+
+  // External sensor buttons (up / down / plus / minus).
+  buttonsPoll();
+  uint8_t btnId = 0, btnStep = 0;
+  bool btnFirst = false;
+  while (buttonsTakeEvent(btnId, btnStep, btnFirst)) {
+    // Short beep on the initial press only (hold repeats stay silent), and
+    // never interrupt an alarm sequence or beep while heating.
+    if (btnFirst && !heat_onoff && countBeep == 0) initBuzzer(BUZZER_STEP_MS);
+    appButton(btnId, btnStep);
   }
 
   if (millis() - periodGetTemp > 250) {

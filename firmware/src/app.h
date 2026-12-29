@@ -47,14 +47,16 @@ enum AppScreen : uint8_t {
   APP_SCREEN_WIFI_NETS,
   APP_SCREEN_WIFI_PASS,
   APP_SCREEN_DISPLAY,
+  APP_SCREEN_BUTTONS,   // sensor button pin assignment + live test
   APP_SCREEN_CALIB
 };
 
-#define APP_SETTINGS_ITEM_COUNT 6
+#define APP_SETTINGS_ITEM_COUNT 7
 #define APP_HEATERS_ITEM_COUNT  4
 #define APP_PID_ITEM_COUNT      6
 #define APP_DISPLAY_ITEM_COUNT  3
 #define APP_WIFI_ITEM_COUNT     3
+#define APP_BUTTONS_ITEM_COUNT  5   // 4 buttons + НАЗАД
 
 // On-device WiFi screens.
 #define APP_WIFI_NET_MAX      12
@@ -90,6 +92,11 @@ void appPoll();                  // call continuously from loop() (WiFi scan res
 // Encoder-driven UI actions
 void appRotate(int8_t d);        // edit value when editing, otherwise navigate
 void appClick();                 // toggle edit / toggle heat / open settings
+// Sensor buttons (button ids from buttons.h):
+//   up/down  -> navigation (leaves edit mode)
+//   plus/minus -> change the focused value directly (tap = 1 step, hold
+//                 repeat = 5 steps), like the touch pads in the simulator
+void appButton(uint8_t btn, uint8_t step = 1);
 void appNav(int8_t d);
 void appChange(int8_t d, uint8_t step = 1);
 void appChangeProfile(int8_t d);

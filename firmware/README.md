@@ -2,29 +2,76 @@
 
 ESP32 firmware for the DEXP VN-3400 BL reflow oven conversion: MAX6675
 thermocouple, PID heater control with SSR outputs, convection fan, web portal,
-ILI9488 TFT UI, rotary encoder, TM1637 7-segment display, WS2812B status LEDs
-and an active buzzer.
+Russian ILI9488 TFT UI, rotary encoder, four external sensor buttons, TM1637
+7-segment display, WS2812B status LEDs and an active buzzer.
 
 No touchscreen and no external libraries beyond the existing PlatformIO
 dependencies (`GyverPortal@^3.6.6`, `TFT_eSPI@^2.5.43`, ESP32 Arduino core).
+Cyrillic TFT text uses generated GFX free fonts in `src/fonts_ru.h` (no
+library dependency).
 
 ## Controls
 
-The 5-pin rotary encoder replaces the touchscreen:
+The 5-pin rotary encoder plus four external sensor buttons (up / down / plus /
+minus) replace the touchscreen. The sensor buttons are not wired yet, so they
+are disabled in software with `BUTTONS_ENABLED 0` in `src/buttons.h`; the
+firmware, pin mapping menu and EEPROM data are already in place. Set
+`BUTTONS_ENABLED` to `1` once the buttons are connected. Button behaviour
+mirrors the pads of the reference simulator:
 
-| Focus row | Rotate | Click |
-|-----------|--------|-------|
-| PROFILE   | Select `P1..P8` or `REFLOW` (virtual profile, not stored in EEPROM) | Enter edit (profiles) / start-stop (ACTION) |
-| TEMP      | Change target temperature (while editing) | Enter editing |
-| TIMER     | Change timer in 1-second steps, 60 s .. 3 h (while editing) | Enter editing |
-| ACTION    | Toggle heat / start reflow | Toggle heat / start reflow |
+| Input | Action |
+|-------|--------|
+| Encoder rotate | Navigate focus, or change the focused value while editing |
+| Encoder click | Enter/leave edit, toggle heat/start, open settings, activate a menu item |
+| Up / Down buttons | Move focus to the previous / next item (leaves edit mode) |
+| Plus / Minus buttons | Change the focused value directly: tap = 1 step, hold = 5 steps |
+| Hold (any button) | First repeat after 420 ms, then every 140 ms (silent repeats) |
 
-- Click in edit mode confirms and leaves edit mode for that row; rotating in
-  `REFLOW` profile browses the 8 stored profiles and `REFLOW`.
-- Every encoder rotation event and click gives a short buzzer beep; rotation
-  beeps are suppressed while heating and while an alarm sequence is playing.
-- The web portal keeps working alongside the encoder and calls
+While heating, navigation and edit buttons are ignored (the encoder click still
+stops heating). Every initial button press and encoder step gives a short
+buzzer tick, suppressed while heating or while an alarm sequence is playing.
+On the `НАСТРОЙКИ -> КНОПКИ` screen button presses trigger no actions (only a
+live pressed-button indicator), so the physical pads can be identified safely.
+
+### Main screen focus stops
+
+| Focus | Rotate / Plus-Minus | Click |
+|-------|---------------------|-------|
+| `ПРОФИЛЬ` | Select `P1..P8` or `ПАЙКА` (virtual reflow profile) | Enter/leave edit |
+| `ЦЕЛЬ` | Change target temperature 50..320 °C (in `ПАЙКА` edits the reflow peak) | Enter/leave edit |
+| `ТАЙМЕР` | Change timer in 1-second steps, 60 s .. 3 h (fixed at 240 s in `ПАЙКА`) | Enter/leave edit |
+| `ТЭНЫ` | Cycle heater configuration `ВЕРХ` / `НИЗ` / `ОБА` | Enter/leave edit |
+| `СТАРТ` / `СТОП` | — | Start / stop heating |
+| `НАСТРОЙКИ` | — | Open the settings menu |
+
+The main screen has no hint line: header with title and `НАСТРОЙКИ` button,
+three status cards (`ВЕРХ`, `НИЗ`, `КОНВЕКЦИЯ` — heater enable state and the
+actual fan drive state `appFanActive()`), live temperature, phase badge
+(`ОЖИДАНИЕ`, `ГОТОВ`, `ПРОГРЕВ`, `ВЫДЕРЖКА`, `ПИК`, `ОХЛАЖДЕНИЕ`, `ГОТОВО`,
+`ОСТАНОВ`), `МОЩНОСТЬ` percent + bar, the 4-row panel (replaced by the reflow
+graph while `ПАЙКА` is running), the large action button and the IP line.
+
+### Settings menu (`НАСТРОЙКИ`)
+
+| Item | Contents |
+|------|----------|
+| `ТЭНЫ` | `ВЕРХ`, `НИЗ`, `ОБА` (stored per profile, disables the other SSR channel LOW) |
+| `PID` | `Kp`, `Ki`, `Kd`, `ПЕРИОД`, `ИНТЕГРАЛ`, `НАЗАД`; editable per profile, values persist in EEPROM |
+| `WiFi` | Connection status, `ВЫБРАТЬ СЕТЬ` (on-device scan), `ЗАБЫТЬ СЕТЬ`, `НАЗАД`; password entry with an on-screen keyboard |
+| `ДИСПЛЕЙ` | `ИНВЕРСИЯ`, `ПОВОРОТ 180°`, `НАЗАД` (saved in EEPROM) |
+| `КНОПКИ` | Live pressed-button test card and pin reassignment for `ВВЕРХ`, `ВНИЗ`, `ПЛЮС`, `МИНУС` (`GPIO16/21/22/32/36/37/38`, swaps pins on conflict, saved in EEPROM) |
+| `КАЛИБРОВКА` | Live temperature readout and placeholder for future calibration |
+| `НАЗАД` | Return to the main screen |
+
+`ПАЙКА` is a virtual reflow profile: preheat 150 °C 60 s, soak 180 °C 60 s,
+peak at the edited reflow peak (default 245 °C) 60 s, cool 60 °C 60 s (240 s
+total). Its PID values, heater configuration and peak temperature are stored
+in EEPROM just like the static profiles.
+
+- The web portal keeps working alongside the encoder/buttons and calls
   `tftInvalidate()` when it changes the profile/target from the browser.
+- On-device WiFi scan tolerates scans already started by the WiFi task; the
+  selected SSID/password is stored in EEPROM and triggers a reconnect.
 
 ## Pin map
 
@@ -38,8 +85,8 @@ in `platformio.ini` because `TFT_eSPI` needs them at library compile time.
 | MAX6675 CS / SCK / SO | 25 / 26 / 33 | bit-banged SPI |
 | Heater 1 (top SSR) | 13 | Bresenham time-proportional drive |
 | Heater 2 (bottom SSR) | 2 | **strapping pin**: must be LOW at boot (10k pull-down recommended) |
-| Convection fan | 14 | on with heat, runs until &lt;= 45 °C |
-| Electronics cooling | 21 | |
+| Convection fan | 14 | on with heat, runs while actual temperature > 45 °C |
+| Electronics cooling fan | — | **not firmware controlled**; now constantly powered on, former GPIO21 relay output removed |
 | Buzzer (active) | 27 | LEDC channel 10, duty controls loudness only |
 | Encoder CLK (A) | 34 | input-only, no internal pull-up; **3.3 V only**, external 10k pull-up |
 | Encoder DT (B) | 35 | input-only, no internal pull-up; **3.3 V only**, external 10k pull-up |
@@ -47,6 +94,17 @@ in `platformio.ini` because `TFT_eSPI` needs them at library compile time.
 | TM1637 DIO | 17 | also UART2 TX (UART2 unused) |
 | TM1637 CLK | 15 | **strapping pin** MTDO: idles HIGH at boot (internal pull-up is compatible) |
 | WS2812B data | 12 | **strapping pin** MTDI: must be LOW at reset; do **not** add a pull-up (a 10k pull-down to GND is safe) |
+| Button UP default | 21 | sensor output, active HIGH, 3.3 V; reassignable |
+| Button DOWN default | 22 | sensor output, active HIGH, 3.3 V; reassignable |
+| Button PLUS default | 32 | sensor output, active HIGH, 3.3 V; reassignable |
+| Button MINUS default | 36 (VP) | **input-only**, no internal pull resistors; reassignable |
+
+Reassignable button options in `НАСТРОЙКИ -> КНОПКИ`: GPIO21, 22, 32, 36
+(defaults, in that order up/down/plus/minus) plus free pins GPIO16 (former
+`TOUCH_CS`), 37 and 38. GPIO34/35/39 are used by the encoder and GPIO37/38 are
+input-only with no internal pulls. Button pins are stored at EEPROM bytes
+194..197 with magic `0x5A` at 198; invalid/duplicate stored pins fall back to
+the defaults.
 
 Former touch pins are free (GPIO16 = former TOUCH_CS, plus the former touch
 I2C pins); EEPROM bytes 192/193 that held touch calibration are unused.
@@ -62,27 +120,41 @@ I2C pins); EEPROM bytes 192/193 that held touch calibration are unused.
   if a line reads 0, the pull-up/wiring is missing.
 - Rotation direction can be flipped with `ENCODER_INVERT_DIR` in `pins.h`.
 
+### Sensor button wiring assumptions
+
+- The four sensor buttons are expected to output **active HIGH 3.3 V** when
+  pressed (e.g. TTP223 modules with default active-high configuration). Pull
+  down is enabled internally on GPIO21/22/32; GPIO36 has no internal pull, so
+  it relies on the sensor module driving the line (when unwired it floats HIGH,
+  which is why polling is disabled by default).
+- They are **currently unconnected**, so `BUTTONS_ENABLED` is `0`: the pins
+  are not polled and button actions are ignored, while the `КНОПКИ` settings
+  page and EEPROM mapping remain available for later use.
+- Defaults match the physical order in which the pins were connected:
+  UP=21, DOWN=22, PLUS=32, MINUS=36 (VP). If the actual order differs, remap
+  them in `НАСТРОЙКИ -> КНОПКИ` using the live press indicator.
+- Boot log `[BTN] init UP=... DOWN=... PLUS=... MINUS=... (active HIGH)`
+  shows the loaded mapping.
+
 ### Peripheral behaviour
 
-- **TFT (ILI9488 320x480)**: UI ported from `reference/tft_simulator.py`
-  (not part of the firmware build): 9 profiles (P1..P8 + REFLOW), focus rows
-  PROFILE / TEMP / TIMER / ACTION, reflow stages PREHEAT 150 °C 60 s,
-  SOAK 180 °C 60 s, PEAK at profile peak 60 s, COOL 60 °C 60 s (240 s total),
-  reflow graph with history, IP line and encoder hints. The dark palette
-  keeps orange/cyan accents; secondary gray tones (labels, hints, grid,
-  inactive dots, borders) are brightened and outlines, bars, dots and graph
-  strokes are thicker (2-5 px) so previously faint elements read better at
-  an angle.
+- **TFT (ILI9488 320x480)**: Russian UI (see layout above). Rendering is
+  region-diffed via `outTFT_Screen()`; settings pages use a snapshot cache and
+  redraw fully on change (the calibration page only redraws the temperature).
+  Only GFX free fonts are compiled in (`LOAD_GFXFF=1`, no `LOAD_GLCD`), so
+  built-in font 1 must never be used. Russian glyphs come from `fonts_ru.h`
+  (`RuSans18`, `RuSansBold18`, `RuSansBold22`, `RuSansBold32`; ASCII + Cyrillic
+  + `° · « »`); stock GFX fonts are used for digits, timer, IP and graph axes.
+  The dark palette keeps orange/cyan accents with brighter secondary grays and
+  thicker strokes/dots/bars for readability at an angle.
   While a static profile is running, the Timer row shows the remaining time
   counting down (with a blinking colon), and the timer is edited in 1-second
   steps (the web portal still edits whole minutes and rounds down on save).
-  Rendering is region-diffed via `outTFT_Screen()` and only uses GFX free
-  fonts (the built-in font 1 is not compiled in; never call `setTextFont(1)`).
 - **TM1637**: current temperature while heating; while idle it shows the
-  active profile (`P1..P8`, `rEF`), the target temperature, or the timer
-  `MM:SS` (with colon; `H:MM` + `F` above 99 min) depending on the focused
-  row. Bus is only driven when the shown value changes. Init logs
-  `[TM1637] init DIO=17 CLK=15 ACK=OK|FAIL`.
+  active profile (`P1..P8`, `ПАЙКА`), the target temperature (also when `ТЭНЫ`
+  or `НАСТРОЙКИ` is focused), or the timer `MM:SS` (with colon; `H:MM` + `F`
+  above 99 min) depending on the focused row. Bus is only driven when the
+  shown value changes. Init logs `[TM1637] init DIO=17 CLK=15 ACK=OK|FAIL`.
 - **WS2812B (2 LEDs)**: driven with the core RMT HAL (`esp32-hal-rmt.h`),
   100 ns tick, 300 µs latch; dirty-checked, rate-limited (100 ms) push.
   LED 0 = status colour (orange for static heating / reflow PEAK, cyan for
@@ -90,8 +162,24 @@ I2C pins); EEPROM bytes 192/193 that held touch calibration are unused.
   `percentIn`. Init logs `[WS2812B] init pin=12 leds=2 tick=100.0ns`.
 - **Buzzer**: active (self-oscillating), so the tone is fixed by the buzzer
   and cannot be changed by software. LEDC is used only as a duty-controlled
-  driver: feedback beeps (rotation/click) run at ~68 % duty (700/1023), alarm
-  beeps at 100 % duty (1023/1023).
+  driver: feedback beeps (rotation/click/button) run at ~68 % duty
+  (700/1023), alarm beeps at 100 % duty (1023/1023).
+
+## EEPROM layout
+
+| Bytes | Content |
+|-------|---------|
+| 0..147 | WiFi / AP SSID and password strings |
+| 190..191 | TFT invert / rotate 180° flags |
+| 192..193 | reserved (former touchscreen calibration) |
+| 194..198 | sensor button pins + magic `0x5A` |
+| 200..391 | 8 static presets (24 bytes each) |
+| 392..415 | dynamic `ПАЙКА` reflow preset (24 bytes) |
+| 416 | reflow preset magic `0xA5` |
+
+Each preset stores `t_Set`, `timeSet`, `heat__up`, `heat__dw`, `conv`, `Kp`,
+`Ki`, `Kd`, `period`, `errSum`. Heater pairs are normalized so "both off"
+never occurs; corrupted values fall back to safe defaults.
 
 ## Build, flash, monitor
 
@@ -103,6 +191,9 @@ I2C pins); EEPROM bytes 192/193 that held touch calibration are unused.
 & "C:\.platformio\penv\Scripts\pio.exe" run -t upload --upload-port COM7
 ```
 
+Latest build: RAM 16.4 % (53,724 / 327,680 bytes), Flash 83.8 %
+(1,098,621 / 1,310,720 bytes).
+
 Serial monitor: 115200 baud, DTR/RTS must not hold the board in reset
 (set `DTR=False, RTS=True`, wait ~0.15 s, then `RTS=False`). PlatformIO
 `monitor_dtr`/`monitor_rts` defaults can leave the CH340 board in download
@@ -112,6 +203,7 @@ Expected boot lines:
 
 ```
 [ENC] idle CLK=1 DT=1 SW=1 (expected 1/1/1 with external pull-ups)
+[BTN] init UP=21 DOWN=22 PLUS=32 MINUS=36 (active HIGH, DISABLED)
 Ok_FS
 [TM1637] init DIO=17 CLK=15 ACK=OK      (or ACK=FAIL if not wired/powered)
 [WS2812B] init pin=12 leds=2 tick=100.0ns
@@ -123,35 +215,38 @@ AP mode (`192.168.4.1`) if the network is not present.
 
 ## Verification status
 
-Verified on the bench device (serial logs and tests through temporary serial
-key injection, removed before committing):
+Verified earlier on the bench device (serial logs and tests through temporary
+serial key injection, removed before committing):
 
-- Clean build (last: RAM 16.0 %, Flash 78.7 %).
 - Boot log: encoder idle levels, LittleFS, TM1637 init line, WS2812B init
   line, WiFi fallback.
-- Encoder state machine: nav cycle across all 4 focus rows, edit toggle,
-  profile rotation P1..P8 -> REFLOW, target/timer changes, heat ON/OFF.
-- Timer: 1-second edit steps (`45:00` -> `45:01` -> `44:59`) and static-run
-  countdown of `timeSetPowerOn` (remaining seconds shown in the Timer field)
-  verified via temporary serial injection.
-- Reflow fix: selecting `REFLOW` and enabling heat no longer reboots; the
-  earlier reset was the reflow graph drawing with the uncompiled built-in
-  TFT_eSPI font 1.
+- Encoder state machine: nav, edit toggle, profile rotation P1..P8 -> REFLOW,
+  target/timer changes, heat ON/OFF.
+- Timer: 1-second edit steps and static-run countdown verified.
 
-Not verified on physical hardware yet:
+Verified on the connected board after the latest build (flashed over COM7):
 
-- TM1637 module did not ACK on the bench unit (`ACK=FAIL`): check 3.3 V, GND
-  and DIO=GPIO17 / CLK=GPIO15 wiring and pull-ups; the displayed values could
-  not be checked visually.
-- WS2812B colours/brightness and the RMT waveform on a scope.
-- Physical encoder rotation/click (direction, detents per step) and the
-  encoder pull-ups on GPIO34/35/39.
-- Buzzer loudness/tone with the real active buzzer (duty change is in
-  firmware, audible result not checked).
-- Visual TFT layout on the physical ILI9488: badge position, graph labels,
-  profile dot strip vs `RFLW`, brighter secondary colors and stroke widths at
-  an angle, and the countdown timer field during a static run.
-- No automated test for the reflow profile timing on real hardware.
+- Build succeeds (see sizes above) and the firmware boots without panics.
+- Boot log shows `[ENC] idle CLK=1 DT=1 SW=1`, `[BTN] init ... (active HIGH,
+  DISABLED)`, LittleFS, TM1637 init line, WS2812B init line and WiFi AP
+  fallback.
+- With buttons disabled, no spurious profile changes occur (previously the
+  floating GPIO36 read as a held MINUS button because the pads are unwired).
+
+Not yet verified on physical hardware:
+
+- Visual Russian TFT layout (main screen, all settings pages, on-device WiFi
+  scan/keyboard, button remap page) on the actual ILI9488.
+- Sensor buttons: active-HIGH polarity, default pin order, tap/hold repeat and
+  pin reassignment on the physical pads (wire them, then set
+  `BUTTONS_ENABLED` to `1`).
+- That the electronics cooling fan stays powered from its constant supply and
+  GPIO21 no longer toggles the removed relay (logic is removed and it boots
+  cleanly, physical fan supply not measured).
+- TM1637 module (`ACK=FAIL` on the earlier bench unit), WS2812B colours and
+  physical encoder/buzzer feel.
+- On-device WiFi scan/connect flow and PID/display settings persistence across
+  a real reboot.
 
 ## Reflow crash fix notes
 
@@ -161,4 +256,4 @@ build. `drawSmallRight()` used `setTextFont(1)`, which left `gfxFont` NULL and
 caused a `LoadProhibited` panic (`EXCVADDR 0x8`) in `TFT_eSPI::drawChar` when
 the reflow graph was drawn. All drawing now uses GFX free fonts from
 `TFT_eSPI/Fonts/GFXFF` (`FreeSans9/12/18/24pt7b`, `FreeSansBold9/18/24pt7b`,
-`FreeMono9/18pt7b`), never `setTextFont(1)`.
+`FreeMono9/18pt7b`) and `src/fonts_ru.h`, never `setTextFont(1)`.

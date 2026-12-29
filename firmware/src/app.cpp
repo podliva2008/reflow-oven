@@ -1,4 +1,5 @@
 #include "app.h"
+#include "buttons.h"
 #include "tft.h"
 #include <math.h>
 #include <string.h>
@@ -217,7 +218,8 @@ void appChange(int8_t d, uint8_t step) {
   int delta = (int)d * (int)step;
   switch (s_focus) {
     case APP_FOCUS_PROFILE:
-      appChangeProfile((int8_t)delta);
+      // One profile per step/direction (hold repeats advance the same way).
+      appChangeProfile((int8_t)d);
       break;
     case APP_FOCUS_TEMP: {
       // The "ПАЙКА" profile edits its peak temperature; the PID target stays
@@ -240,14 +242,15 @@ void appChange(int8_t d, uint8_t step) {
       break;
     }
     case APP_FOCUS_TIMER: {
+      // The "ПАЙКА" profile has a fixed 240 s stage schedule; its timer only
+      // counts down, so do not let it drift out of sync with the stages.
+      if (appIsReflow()) break;
       // Edit in 1-second steps (delta is already in seconds).
       long s = (long)timeSetPowerOn + delta;
       if (s < APP_TIME_MIN_S) s = APP_TIME_MIN_S;
       if (s > APP_TIME_MAX_S) s = APP_TIME_MAX_S;
-      if (!appIsReflow()) {
-        preset[count_t_set].timeSet = (uint16_t)s;
-        write_eep_data = true;
-      }
+      preset[count_t_set].timeSet = (uint16_t)s;
+      write_eep_data = true;
       timeSetPowerOn = (uint16_t)s;
       timeSet = timeSetPowerOn;
       Serial.printf("[APP] tmr %ld:%02ld (%lds)\n", s / 60, s % 60, s);
@@ -264,38 +267,40 @@ void appChange(int8_t d, uint8_t step) {
   }
 }
 
-static void adjustPidField(uint8_t field, int8_t d) {
+// d = -1/+1, step = 1 for tap/encoder and 5 for pad hold repeats.
+static void adjustPidField(uint8_t field, int8_t d, uint8_t step = 1) {
+  const float k = (float)d * (float)step;
   switch (field) {
     case 0: {
-      float v = Kp + 0.1f * (float)d;
+      float v = Kp + 0.1f * k;
       if (v < 0.1f) v = 0.1f;
       if (v > 100.0f) v = 100.0f;
       Kp = roundf(v * 100.0f) / 100.0f;
       break;
     }
     case 1: {
-      float v = Ki + 0.01f * (float)d;
+      float v = Ki + 0.01f * k;
       if (v < 0.0f) v = 0.0f;
       if (v > 50.0f) v = 50.0f;
       Ki = roundf(v * 100.0f) / 100.0f;
       break;
     }
     case 2: {
-      float v = Kd + 0.1f * (float)d;
+      float v = Kd + 0.1f * k;
       if (v < 0.0f) v = 0.0f;
       if (v > 50.0f) v = 50.0f;
       Kd = roundf(v * 100.0f) / 100.0f;
       break;
     }
     case 3: {
-      long v = (long)periodPID + 50L * (long)d;
+      long v = (long)periodPID + 50L * (long)d * (long)step;
       if (v < 250) v = 250;
       if (v > 10000) v = 10000;
       periodPID = (uint32_t)v;
       break;
     }
     case 4: {
-      int v = (int)errSumMax + (int)d;
+      int v = (int)errSumMax + (int)d * (int)step;
       if (v < 1) v = 1;
       if (v > 100) v = 100;
       errSumMax = (uint8_t)v;
@@ -416,6 +421,20 @@ static void settingsGoRoot() {
   Serial.println("[APP] settings");
 }
 
+// Cycles the focused button through BUTTON_PIN_OPTIONS. buttonsSetPin() swaps
+// the pins if the new one is already assigned to another button.
+static void adjustButtonPin(uint8_t btn, int8_t d) {
+  if (btn >= BTN_COUNT) return;
+  uint8_t idx = buttonsPinIndex(buttonsGetPin(btn));
+  if (idx >= BUTTON_PIN_OPTION_COUNT) return;
+  idx = wrapIndex((int)idx + (int)d, BUTTON_PIN_OPTION_COUNT);
+  uint8_t pin = buttonsPinByIndex(idx);
+  if (buttonsSetPin(btn, pin)) {
+    write_eep_system = true;
+    Serial.printf("[APP] btn %u pin GPIO%u\n", (unsigned)btn, (unsigned)pin);
+  }
+}
+
 static void settingsRotate(int8_t d) {
   switch (s_screen) {
     case APP_SCREEN_SETTINGS:
@@ -430,6 +449,13 @@ static void settingsRotate(int8_t d) {
       break;
     case APP_SCREEN_DISPLAY:
       s_setFocus = wrapIndex((int)s_setFocus + (int)d, APP_DISPLAY_ITEM_COUNT);
+      break;
+    case APP_SCREEN_BUTTONS:
+      if (s_setEditing) {
+        if (s_setFocus < BTN_COUNT) adjustButtonPin(s_setFocus, d);
+      } else {
+        s_setFocus = wrapIndex((int)s_setFocus + (int)d, APP_BUTTONS_ITEM_COUNT);
+      }
       break;
     case APP_SCREEN_CALIB:
       s_setFocus = 0;
@@ -479,6 +505,12 @@ static void settingsClick() {
           Serial.println("[APP] settings display");
           break;
         case 4:
+          s_screen = APP_SCREEN_BUTTONS;
+          s_setFocus = 0;
+          s_setEditing = false;
+          Serial.println("[APP] settings buttons");
+          break;
+        case 5:
           s_screen = APP_SCREEN_CALIB;
           s_setFocus = 0;
           s_setEditing = false;
@@ -530,6 +562,18 @@ static void settingsClick() {
         Serial.printf("[APP] display rotate=%d\n", rotate_tft ? 1 : 0);
       } else {
         settingsGoRoot();
+      }
+      break;
+
+    case APP_SCREEN_BUTTONS:
+      if (s_setEditing) {
+        s_setEditing = false;
+        Serial.printf("[APP] btn pin edit OFF f=%u\n", (unsigned)s_setFocus);
+      } else if (s_setFocus >= APP_BUTTONS_ITEM_COUNT - 1) {
+        settingsGoRoot();
+      } else {
+        s_setEditing = true;
+        Serial.printf("[APP] btn pin edit ON f=%u\n", (unsigned)s_setFocus);
       }
       break;
 
@@ -657,8 +701,48 @@ void appClick() {
     Serial.println("[APP] settings open");
     return;
   }
+  // Reflow timer is a fixed 240 s schedule and cannot be edited.
+  if (appIsReflow() && s_focus == APP_FOCUS_TIMER) {
+    s_editing = false;
+    return;
+  }
   s_editing = !s_editing;
   Serial.printf("[APP] edit %s (focus %u)\n", s_editing ? "ON" : "OFF", (unsigned)s_focus);
+}
+
+// External sensor buttons. Mirrors the touch pads of the reference simulator:
+//   arrows: navigate (leave edit mode), like nav(-1/+1)
+//   +/-:    change the focused value directly, tap = 1 step, hold = 5 steps
+// Pads are ignored while heating (nav/change return early in the simulator)
+// and on the КНОПКИ settings screen, which is used to test the pin mapping
+// without triggering actions.
+void appButton(uint8_t btn, uint8_t step) {
+  if (!BUTTONS_ENABLED) return;
+  if (btn >= BTN_COUNT || step == 0) return;
+  if (heat_onoff) return;
+  if (s_screen == APP_SCREEN_BUTTONS) return;
+
+  const int8_t d = (btn == BTN_UP || btn == BTN_MINUS) ? -1 : 1;
+
+  if (s_screen == APP_SCREEN_MAIN) {
+    if (btn == BTN_UP || btn == BTN_DOWN) {
+      appNav(d);
+    } else {
+      appChange(d, step);
+    }
+    return;
+  }
+
+  // Settings screens: arrows move the focus and leave edit mode; +/- adjust
+  // the focused numeric value on the PID screen.
+  if (btn == BTN_UP || btn == BTN_DOWN) {
+    s_setEditing = false;
+    settingsRotate(d);
+    return;
+  }
+  if (s_screen == APP_SCREEN_PID && s_setFocus < APP_PID_ITEM_COUNT - 1) {
+    adjustPidField(s_setFocus, d, step);
+  }
 }
 
 void appSetHeat(bool on) {
