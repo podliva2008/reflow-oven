@@ -91,11 +91,11 @@ void build() {
           "",
           GP_GRAY,
           M_BOX(
-            GP.LABEL("Верхний нагрев");
+            GP.LABEL("ТЭН ВЕРХ");
             GP.SWITCH("up" + String(i + 1), preset[i].heat__up, GP_RED);
-            GP.LABEL("Нижний нагрев");
+            GP.LABEL("ТЭН НИЗ");
             GP.SWITCH("dw" + String(i + 1), preset[i].heat__dw, GP_RED);
-            GP.LABEL("Конвекция");
+            GP.LABEL("КОНВЕКЦИЯ");
             GP.SWITCH("conv" + String(i + 1), preset[i].conv, GP_CYAN););
           GP.HR();
           M_BOX(GP.LABEL("Температура (°C):");
@@ -128,12 +128,12 @@ void build() {
       GP.HR();
       M_BOX(GP.LABEL("SSID:");
         GP.SELECT(sel_wifi););
-      M_BOX(GP.LABEL("Password:");
+      M_BOX(GP.LABEL("Пароль:");
         GP.PASS(pas););
       GP.HR();
       GP.BREAK();
       GP.BREAK();
-      M_BOX(GP.BUTTON("reset", "Restart", "", GP_GRAY);
+      M_BOX(GP.BUTTON("reset", "Перезагрузка", "", GP_GRAY);
         GP.BUTTON("btn_save", "Сохранить"););
     );
   } else if (ui.uri("/set_tft")) {
@@ -200,6 +200,12 @@ void action() {
       preset[i].timeSet = timeM[i] * 60;
       ui.clickBool("up" + String(i + 1), preset[i].heat__up);
       ui.clickBool("dw" + String(i + 1), preset[i].heat__dw);
+      // Exactly three heater configurations are valid (top / bottom / both):
+      // "both off" is normalized back to both elements on.
+      if (!preset[i].heat__up && !preset[i].heat__dw) {
+        preset[i].heat__up = true;
+        preset[i].heat__dw = true;
+      }
       ui.clickBool("conv" + String(i + 1), preset[i].conv);
       ui.clickFloat("kp" + String(i + 1), preset[i].Kp);
       ui.clickFloat("ki" + String(i + 1), preset[i].Ki);
@@ -209,6 +215,8 @@ void action() {
       if (i == count_t_set && !heat_onoff) {
         maintainedTemperature = preset[i].t_Set;
         timeSetPowerOn = preset[i].timeSet;
+        timeSet = preset[i].timeSet;
+        tempSetComplite = false;
         heat_up = preset[i].heat__up;
         heat_dw = preset[i].heat__dw;
         convection = preset[i].conv;
@@ -247,7 +255,12 @@ void action() {
       if (ui.getBool()) ESP.restart();
     }
 
-    if (ui.clickSub("btn_save") || ui.clickSub("btn_save_tft")) write_eep_system = true;
+    if (ui.clickSub("btn_save")) {
+      write_eep_system = true;
+      // Only saving new WiFi settings requests a reconnect/scan in Task_WiFi.
+      if (WiFi_ssid.length() > 0) chekWiFiNew = true;
+    }
+    if (ui.clickSub("btn_save_tft")) write_eep_system = true;
     if (ui.clickSub("btn_save_preset")) { write_eep_system = false; write_eep_data = true; }
  }
 
@@ -272,7 +285,7 @@ void initPortal() {
   sel_ap.text = WiFi_ssidAP;
   sel_wifi.selected = 0; // myNetworkNum
   pas.eye = true;
-  pas.placeholder = "password";
+  pas.placeholder = "пароль";
   pas.text = WiFi_password.c_str();
   ui.enableOTA();
 }

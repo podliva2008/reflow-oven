@@ -10,8 +10,6 @@ static const uint8_t SEG_BLANK = 0x00;
 static const uint8_t SEG_DEG   = 0x63; // small ring: a,b,f,g
 static const uint8_t SEG_C     = 0x39; // a,d,e,f
 static const uint8_t SEG_P     = 0x73; // a,b,e,f,g
-static const uint8_t SEG_r     = 0x50; // e,g
-static const uint8_t SEG_E     = 0x79; // a,d,e,f,g
 static const uint8_t SEG_F     = 0x71; // a,e,f,g
 
 // TM1637 commands
@@ -161,17 +159,17 @@ void tm1637Update() {
     fmtTemp(d, tempC);
   } else {
     switch (appFocus()) {
-      case APP_FOCUS_PROFILE:
-        if (appIsReflow()) {
-          d[0] = SEG_r; d[1] = SEG_E; d[2] = SEG_F;
-        } else {
-          uint8_t p = (uint8_t)(count_t_set + 1);
-          d[0] = SEG_P;
-          d[1] = (p <= 9) ? SEG_DIGIT[p] : SEG_BLANK;
-        }
+      case APP_FOCUS_PROFILE: {
+        // P1..P8 for the stored presets, P9 for the virtual "ПАЙКА" profile.
+        uint8_t p = (uint8_t)(count_t_set + 1);
+        d[0] = SEG_P;
+        d[1] = (p <= 9) ? SEG_DIGIT[p] : SEG_BLANK;
         break;
+      }
 
       case APP_FOCUS_TEMP:
+      case APP_FOCUS_HEATERS:
+      case APP_FOCUS_SETTINGS:
       case APP_FOCUS_ACTION:
         fmtTemp(d, (int)maintainedTemperature);
         break;
@@ -195,6 +193,8 @@ void tm1637Update() {
         colon = true;
         break;
       }
+      default:
+        break;
     }
   }
 

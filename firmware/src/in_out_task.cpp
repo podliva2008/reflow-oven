@@ -42,7 +42,19 @@ void setSOUND(void * pvParameters) {
 
 void scanNetworkNew() {
   WiFi.mode(WIFI_MODE_STA);
-  n_network = WiFi.scanNetworks(); // запрос количества доступных сетей
+  // Blocking scan; if the on-device WiFi screen started an async scan first,
+  // scanNetworks() returns WIFI_SCAN_RUNNING, so wait for that scan instead.
+  int16_t found = WiFi.scanNetworks();
+  if (found == WIFI_SCAN_RUNNING) {
+    for (int wait = 0; wait < 200; wait++) {
+      vTaskDelay(50);
+      found = WiFi.scanComplete();
+      if (found != WIFI_SCAN_RUNNING) break;
+    }
+  }
+  n_network = (found > 0) ? found : 0;
+  ssid_present = false;
+  myNetworkNum = 0;
   Serial.println("");
   Serial.println("Найденые WiFi сети:");
   for (int i = 0; i < n_network; ++i) {
@@ -52,7 +64,7 @@ void scanNetworkNew() {
     Serial.print(" (");
     Serial.print(WiFi.RSSI(i));
     Serial.println(")  ");
-    if (WiFi.SSID(i) == WiFi_ssid.c_str()) { // наша сеть присутствует
+    if (WiFi_ssid.length() > 0 && WiFi.SSID(i) == WiFi_ssid) { // наша сеть присутствует
       ssid_present = true;
       myNetworkNum = i;
     }
@@ -87,22 +99,26 @@ void networkConnect() {
 
 void connectWiFi(void * pvParameters) {
   (void) pvParameters;
+  // Initial scan + connect (falls back to AP when the stored network is absent).
+  wifiConnecting = true;
   scanNetworkNew();
   networkConnect();
+  wifiConnecting = false;
+
   while (1) {
-    if (ssid_present || WiFi.status() != WL_CONNECTED) {
-      uint8_t countDelayConnect = 30;
-      while (WiFi.status() != WL_CONNECTED && countDelayConnect != 0) {
-        vTaskDelay(500);
-        countDelayConnect--;
-      }
-    }
-    if (chekWiFiNew && WiFi.status() != WL_CONNECTED) {
+    // Reconnect request from the web portal or the on-device WiFi menu.
+    // Unlike the old loop this also reconnects when credentials changed while
+    // still associated with the previous network.
+    if (chekWiFiNew) {
+      wifiConnecting = true;
       chekWiFiNew = false;
       Serial.println("WIFI_ReConnect");
+      WiFi.disconnect();
+      vTaskDelay(100);
       scanNetworkNew();
       networkConnect();
+      wifiConnecting = false;
     }
-    vTaskDelay(10000);
+    vTaskDelay(100);
   }
 }

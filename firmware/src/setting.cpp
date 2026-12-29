@@ -15,6 +15,7 @@ String WiFi_passwordAP = "12345678";
 String WiFi_ssid = "";
 String WiFi_password = "";
 bool chekWiFiNew = false;
+volatile bool wifiConnecting = false;
 
 int countBeep;
 uint16_t durationBeep;
@@ -56,6 +57,7 @@ float KdOut;
 
 uint8_t  count_t_set = 1;
 PR_t preset[8];
+PR_t reflowPreset;
 
 bool write_eep_data = false;
 bool write_eep_system = false;

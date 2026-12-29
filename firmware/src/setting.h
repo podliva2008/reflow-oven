@@ -27,6 +27,7 @@ extern String WiFi_passwordAP;
 extern String WiFi_ssid;
 extern String WiFi_password;
 extern bool chekWiFiNew;
+extern volatile bool wifiConnecting;
 
 extern int countBeep;
 extern uint16_t durationBeep;
@@ -80,6 +81,10 @@ struct PR_t {
   uint8_t errSum;
 };
 extern PR_t preset[8];
+// Settings for the virtual dynamic reflow ("ПАЙКА") profile. Stored after the
+// 8 static presets in EEPROM (bytes 392..415, magic at 416) so PID and heater
+// selection are editable from the device menu just like static profiles.
+extern PR_t reflowPreset;
 
 extern bool write_eep_data;
 extern bool write_eep_system;

@@ -10,9 +10,8 @@
 //
 // What is shown:
 //   - heating:            current temperature ("25°C" / " 5°C" / "245°")
-//   - idle, focus PROFILE: active profile ("P1".."P8", "rEF" for REFLOW)
-//   - idle, focus TEMP:    target temperature
-//   - idle, focus ACTION:  target temperature
+//   - idle, focus PROFILE: active profile ("P1".."P8", "P9" for "ПАЙКА")
+//   - idle, focus TEMP/HEATERS/SETTINGS/ACTION: target temperature
 //   - idle, focus TIMER:   timer as "MM:SS" (colon lit); above 99 min the
 //                          remaining minutes are shown as "H:MM" + "F"
 //                          (e.g. "2:00F" for 120 minutes)

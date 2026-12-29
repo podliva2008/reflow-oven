@@ -19,20 +19,30 @@ const IPAddress localIP(192, 168, 4, 1);
 static void IRAM_ATTR setPOWER() {
   static bool cnt = true;
   if (heat_onoff) {
-    // сам алгоритм Брезенхема, 2 канала по очереди
+    // сам алгоритм Брезенхема, 2 канала по очереди.
+    // Disabled elements are actively held LOW, so selecting top-only or
+    // bottom-only never pulses the other SSR.
     if (cnt) {
-      brezenhemError1 -= percentIn;
-      if (brezenhemError1 < 0) {
-        brezenhemError1 += 100;
-        if (heat_up) digitalWrite(PIN_OUT_1, 1);
+      if (heat_up) {
+        brezenhemError1 -= percentIn;
+        if (brezenhemError1 < 0) {
+          brezenhemError1 += 100;
+          digitalWrite(PIN_OUT_1, 1);
+        } else {
+          digitalWrite(PIN_OUT_1, 0);
+        }
       } else {
         digitalWrite(PIN_OUT_1, 0);
       }
     } else {
-      brezenhemError2 -= percentIn;
-      if (brezenhemError2 < 0) {
-        brezenhemError2 += 100;
-        if (heat_dw) digitalWrite(PIN_OUT_2, 1);
+      if (heat_dw) {
+        brezenhemError2 -= percentIn;
+        if (brezenhemError2 < 0) {
+          brezenhemError2 += 100;
+          digitalWrite(PIN_OUT_2, 1);
+        } else {
+          digitalWrite(PIN_OUT_2, 0);
+        }
       } else {
         digitalWrite(PIN_OUT_2, 0);
       }
@@ -156,6 +166,7 @@ void setup() {
 void loop() {
   dnsServer.processNextRequest();
   ui.tick();
+  appPoll();
 
   // Rotary encoder: rotation events + debounced click
   encoderPoll();
@@ -195,15 +206,10 @@ void loop() {
     period_1S = millis();
     appTick1s();
   }
-  // конвекция
-  if (!convection) digitalWrite(PIN_OUT_3, LOW);
-  else {
-    if (heat_onoff) digitalWrite(PIN_OUT_3, HIGH);
-    else if ((float)tempetature/4 <= 45.0) digitalWrite(PIN_OUT_3, LOW);
-  }
+  // конвекция (same helper drives the top "КОНВЕКЦИЯ" gauge)
+  digitalWrite(PIN_OUT_3, appFanActive() ? HIGH : LOW);
   // сохранение в EEPROM
   if (write_eep_system) {
-    if (WiFi_ssid != "") chekWiFiNew = true; 
     writeSystemEEprom();
     EEPROM.commit();
     delay(150);

@@ -11,6 +11,74 @@
 225 - 10   1000   40  1,0   0,0   0,00
 265 - 10   1000   50  1,0   0,0   0,00
 */
+
+// EEPROM layout:
+//   0..191   system strings / flags (WiFi, AP SSID, TFT invert/rotate)
+//   200..391 8 static presets, 24 bytes each (legacy layout preserved)
+//   392..415 dynamic reflow ("ПАЙКА") preset, 24 bytes
+//   416      reflow preset magic byte (0xA5)
+static const int PRESET_BASE = 200;
+static const int PRESET_STRIDE = 24;
+static const int REFLOW_BASE = 392;
+static const int REFLOW_MAGIC_ADDR = 416;
+static const uint8_t REFLOW_MAGIC = 0xA5;
+
+static void reflowPresetDefaults(PR_t& p) {
+  p.timeSet = 240;
+  p.t_Set = 245;
+  p.heat__up = true;
+  p.heat__dw = true;
+  p.conv = true;
+  p.Kp = 8.8f;
+  p.Ki = 0.1f;
+  p.Kd = 4.4f;
+  p.period = 1000;
+  p.errSum = 50;
+}
+
+// Only three heater configurations are supported: top, bottom or both.
+// Normalize corrupted/legacy "neither" values to both.
+static void normalizeHeaters(bool& up, bool& dw) {
+  if (!up && !dw) {
+    up = true;
+    dw = true;
+  }
+}
+
+static void readPresetAt(PR_t& p, int base) {
+  p.t_Set = EEPROM.readUShort(base + 0);
+  if (p.t_Set < 50 || p.t_Set > 320) p.t_Set = 50;
+  p.timeSet = EEPROM.readUShort(base + 2);
+  if (p.timeSet < 60 || p.timeSet > 10800) p.timeSet = 60;
+  p.heat__up = EEPROM.readBool(base + 4);
+  p.heat__dw = EEPROM.readBool(base + 5);
+  normalizeHeaters(p.heat__up, p.heat__dw);
+  p.conv = EEPROM.readBool(base + 6);
+  p.Kp = EEPROM.readFloat(base + 7);
+  if (p.Kp < 0.1f || p.Kp > 100.0f) p.Kp = 1.0f;
+  p.Ki = EEPROM.readFloat(base + 11);
+  if (p.Ki < 0.0f || p.Ki > 50.0f) p.Ki = 0.0f;
+  p.Kd = EEPROM.readFloat(base + 15);
+  if (p.Kd < 0.0f || p.Kd > 50.0f) p.Kd = 0.0f;
+  p.period = EEPROM.readULong(base + 19);
+  if (p.period < 250 || p.period > 10000) p.period = 1000;
+  p.errSum = EEPROM.read(base + 23);
+  if (p.errSum < 1 || p.errSum > 100) p.errSum = 100;
+}
+
+static void writePresetAt(const PR_t& p, int base) {
+  EEPROM.writeUShort(base + 0, p.t_Set);
+  EEPROM.writeUShort(base + 2, p.timeSet);
+  EEPROM.writeBool(base + 4, p.heat__up);
+  EEPROM.writeBool(base + 5, p.heat__dw);
+  EEPROM.writeBool(base + 6, p.conv);
+  EEPROM.writeFloat(base + 7, p.Kp);
+  EEPROM.writeFloat(base + 11, p.Ki);
+  EEPROM.writeFloat(base + 15, p.Kd);
+  EEPROM.writeULong(base + 19, p.period);
+  EEPROM.write(base + 23, p.errSum);
+}
+
 void initEEPROM() {
   EEPROM.begin(1024);
   uint8_t d1 = EEPROM.read(0);
@@ -43,14 +111,12 @@ void initEEPROM() {
     preset[5].period = 1000; preset[5].errSum = 28;
     preset[6].period = 1000; preset[6].errSum = 40;
     preset[7].period = 1000; preset[7].errSum = 50;
-    preset[0].heat__up = 1; preset[0].heat__dw = 1; preset[0].conv = 1;
-    preset[1].heat__up = 1; preset[1].heat__dw = 1; preset[1].conv = 1;
-    preset[2].heat__up = 1; preset[2].heat__dw = 1; preset[2].conv = 1;
-    preset[3].heat__up = 1; preset[3].heat__dw = 1; preset[3].conv = 1;
-    preset[4].heat__up = 1; preset[4].heat__dw = 1; preset[4].conv = 1;
-    preset[5].heat__up = 1; preset[5].heat__dw = 1; preset[5].conv = 1;
-    preset[6].heat__up = 1; preset[6].heat__dw = 1; preset[6].conv = 1;
-    preset[7].heat__up = 1; preset[7].heat__dw = 1; preset[7].conv = 1;
+    for (int i = 0; i < 8; i++) {
+      preset[i].heat__up = true;
+      preset[i].heat__dw = true;
+      preset[i].conv = true;
+    }
+    reflowPresetDefaults(reflowPreset);
     invert_tft = 0;
     rotate_tft = 0;
     writeDataEEprom();
@@ -76,39 +142,25 @@ void writeSystemEEprom() {
   write_eep_system = false;
 }
 void readDataEEprom() {
-  for (int i=0; i<8; i++) {
-    preset[i].t_Set = EEPROM.readUShort(i*24 + 200);
-    if (preset[i].t_Set < 50 || preset[i].t_Set > 320) preset[i].t_Set = 50;
-    preset[i].timeSet = EEPROM.readUShort(i*24 + 202);
-    if (preset[i].timeSet < 60 || preset[i].timeSet > 10800) preset[i].timeSet = 60;
-    preset[i].heat__up = EEPROM.readBool(i*24 + 204);
-    preset[i].heat__dw = EEPROM.readBool(i*24 + 205);
-    preset[i].conv = EEPROM.readBool(i*24 + 206);
-    preset[i].Kp = EEPROM.readFloat(i*24 + 207);
-    if (preset[i].Kp < 0.1 || preset[i].Kp > 100) preset[i].Kp = 1;
-    preset[i].Ki = EEPROM.readFloat(i*24 + 211);
-    if (preset[i].Ki < 0 || preset[i].Ki > 50) preset[i].Ki = 0;
-    preset[i].Kd = EEPROM.readFloat(i*24 + 215);
-    if (preset[i].Kd < 0 || preset[i].Kd > 50) preset[i].Kd = 0;
-    preset[i].period = EEPROM.readULong(i*24 + 219);
-    if (preset[i].period < 250 || preset[i].period > 10000) preset[i].period = 1000;
-    preset[i].errSum = EEPROM.read(i*24 + 223);
-    if (preset[i].errSum < 1 || preset[i].errSum > 100) preset[i].errSum = 100;
+  for (int i = 0; i < 8; i++) {
+    readPresetAt(preset[i], PRESET_BASE + i * PRESET_STRIDE);
+  }
+  if (EEPROM.read(REFLOW_MAGIC_ADDR) == REFLOW_MAGIC) {
+    readPresetAt(reflowPreset, REFLOW_BASE);
+  } else {
+    // Existing installation upgraded from older firmware: start from the
+    // original dynamic reflow defaults and persist them on the next loop.
+    reflowPresetDefaults(reflowPreset);
+    write_eep_data = true;
   }
 }
 void writeDataEEprom() {
-  for (int i=0; i<8; i++) {
-    EEPROM.writeUShort(i*24 + 200, preset[i].t_Set);
-    EEPROM.writeUShort(i*24 + 202, preset[i].timeSet);
-    EEPROM.writeBool(i*24 + 204, preset[i].heat__up);
-    EEPROM.writeBool(i*24 + 205, preset[i].heat__dw);
-    EEPROM.writeBool(i*24 + 206, preset[i].conv);
-    EEPROM.writeFloat(i*24 + 207, preset[i].Kp);
-    EEPROM.writeFloat(i*24 + 211, preset[i].Ki);
-    EEPROM.writeFloat(i*24 + 215, preset[i].Kd);
-    EEPROM.writeULong(i*24 + 219, preset[i].period);
-    EEPROM.write(i*24 + 223, preset[i].errSum);
+  for (int i = 0; i < 8; i++) {
+    writePresetAt(preset[i], PRESET_BASE + i * PRESET_STRIDE);
   }
+  normalizeHeaters(reflowPreset.heat__up, reflowPreset.heat__dw);
+  writePresetAt(reflowPreset, REFLOW_BASE);
+  EEPROM.write(REFLOW_MAGIC_ADDR, REFLOW_MAGIC);
   write_eep_data = false;
 }
 
@@ -129,16 +181,16 @@ String readString_m(int address) {
 void writeString_m(int address, String data) {
   int lenght = data.length();
   if (lenght < 48) {
-    for (int i=0; i<lenght; i++) {
-      EEPROM.write(address+i, data[i]);
+    for (int i = 0; i < lenght; i++) {
+      EEPROM.write(address + i, data[i]);
     }
-    EEPROM.write(address+lenght, 0);
+    EEPROM.write(address + lenght, 0);
   }
   else if (lenght == 0 || lenght > 30) EEPROM.write(address, 0);
   else {
-    for (int i=0; i<lenght; i++) {
-      EEPROM.write(address+i, data[i]);
+    for (int i = 0; i < lenght; i++) {
+      EEPROM.write(address + i, data[i]);
     }
-    EEPROM.write(address+lenght, 0);
+    EEPROM.write(address + lenght, 0);
   }
 }
