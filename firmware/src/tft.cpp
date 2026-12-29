@@ -84,7 +84,6 @@ struct UiCache {
 };
 
 static UiCache s_cache = {};
-static uint8_t s_blinkPhase = 0; // advances once per UI refresh (~250 ms)
 
 // ---------------------------------------------------------------------------
 // Settings screen snapshot/cache
@@ -1081,7 +1080,8 @@ void initTFT() {
 }
 
 void tftInvalidate() {
-  tft.fillScreen(UI_BG);
+  // Do not fill the screen here: the next outTFT_Screen() performs a full
+  // cached redraw, and filling twice would only add a visible delay.
   s_cache.valid = false;
   s_setValid = false;
 }
@@ -1123,8 +1123,8 @@ void outTFT_Screen() {
   uint16_t peak = appReflowPeak();
   bool settingsFocus = (focus == APP_FOCUS_SETTINGS);
 
-  s_blinkPhase = (uint8_t)((s_blinkPhase + 1) & 0x03);
-  bool blinkSpace = on && (timerSec < timeSet) && (s_blinkPhase >= 2);
+  // Time-based blinking colon (500 ms on/off) independent of UI poll rate.
+  bool blinkSpace = on && (timerSec < timeSet) && ((millis() / 500) & 1);
   char timerText[12];
   formatTimer(timerText, sizeof(timerText), timerSec, blinkSpace);
 

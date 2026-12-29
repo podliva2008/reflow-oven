@@ -139,9 +139,13 @@ I2C pins); EEPROM bytes 192/193 that held touch calibration are unused.
 ### Peripheral behaviour
 
 - **TFT (ILI9488 320x480)**: Russian UI (see layout above). Rendering is
-  region-diffed via `outTFT_Screen()`; settings pages use a snapshot cache and
-  redraw fully on change (the calibration page only redraws the temperature).
-  Only GFX free fonts are compiled in (`LOAD_GFXFF=1`, no `LOAD_GLCD`), so
+  region-diffed via `outTFT_Screen()` and refreshed immediately after input
+  events (plus a 10 Hz state poll) instead of waiting for the 250 ms
+  temperature tick; `tftInvalidate()` no longer double-fills the screen.
+  SPI clock is 40 MHz (was 27 MHz). Main-screen updates redraw only changed
+  regions; settings pages still use a full-screen redraw on change (the
+  calibration page only redraws the temperature). Only GFX free fonts are
+  compiled in (`LOAD_GFXFF=1`, no `LOAD_GLCD`), so
   built-in font 1 must never be used. Russian glyphs come from `fonts_ru.h`
   (`RuSans18`, `RuSansBold18`, `RuSansBold22`, `RuSansBold32`; ASCII + Cyrillic
   + `° · « »`); stock GFX fonts are used for digits, timer, IP and graph axes.
@@ -154,7 +158,13 @@ I2C pins); EEPROM bytes 192/193 that held touch calibration are unused.
   active profile (`P1..P8`, `ПАЙКА`), the target temperature (also when `ТЭНЫ`
   or `НАСТРОЙКИ` is focused), or the timer `MM:SS` (with colon; `H:MM` + `F`
   above 99 min) depending on the focused row. Bus is only driven when the
-  shown value changes. Init logs `[TM1637] init DIO=17 CLK=15 ACK=OK|FAIL`.
+  shown value changes; brightness defaults to 7 (max). Init logs
+  `[TM1637] init DIO=17 CLK=15 ACK=OK|FAIL`. The driver is an in-tree,
+  library-free port of the archived GyverSegment `Driver1637` sequence
+  (`0x40` data, `0xC0` address, `0x80|0x08|brightness` control, 32 µs
+  half-bit delay, ACK sampled while CLK is low); no GyverSegment dependency is
+  added. Both 5 µs and 32 µs timing got ACK=OK when wired; 32 µs is kept as
+  the proven archived setting.
 - **WS2812B (2 LEDs)**: driven with the core RMT HAL (`esp32-hal-rmt.h`),
   100 ns tick, 300 µs latch; dirty-checked, rate-limited (100 ms) push.
   LED 0 = status colour (orange for static heating / reflow PEAK, cyan for
@@ -192,7 +202,7 @@ never occurs; corrupted values fall back to safe defaults.
 ```
 
 Latest build: RAM 16.4 % (53,724 / 327,680 bytes), Flash 83.8 %
-(1,098,621 / 1,310,720 bytes).
+(1,098,605 / 1,310,720 bytes).
 
 Serial monitor: 115200 baud, DTR/RTS must not hold the board in reset
 (set `DTR=False, RTS=True`, wait ~0.15 s, then `RTS=False`). PlatformIO
@@ -228,23 +238,28 @@ Verified on the connected board after the latest build (flashed over COM7):
 
 - Build succeeds (see sizes above) and the firmware boots without panics.
 - Boot log shows `[ENC] idle CLK=1 DT=1 SW=1`, `[BTN] init ... (active HIGH,
-  DISABLED)`, LittleFS, TM1637 init line, WS2812B init line and WiFi AP
-  fallback.
+  DISABLED)`, LittleFS, `[TM1637] init DIO=17 CLK=15 ACK=OK`, WS2812B init
+  line and WiFi AP fallback.
+- TM1637 module lit up as soon as GPIO17 (DIO) was connected; ACK=OK with
+  both 5 µs and 32 µs timing. The earlier ACK=FAIL was due to the unconnected
+  DIO line (and ACK was previously sampled on the wrong clock phase; fixed).
 - With buttons disabled, no spurious profile changes occur (previously the
   floating GPIO36 read as a held MINUS button because the pads are unwired).
+- TFT refresh changes (event-driven redraws, 10 Hz poll, 40 MHz SPI) flashed
+  cleanly; boot log shows no panics or SPI errors.
 
 Not yet verified on physical hardware:
 
 - Visual Russian TFT layout (main screen, all settings pages, on-device WiFi
-  scan/keyboard, button remap page) on the actual ILI9488.
+  scan/keyboard, button remap page) and subjective refresh-speed improvement
+  on the actual ILI9488.
 - Sensor buttons: active-HIGH polarity, default pin order, tap/hold repeat and
   pin reassignment on the physical pads (wire them, then set
   `BUTTONS_ENABLED` to `1`).
 - That the electronics cooling fan stays powered from its constant supply and
   GPIO21 no longer toggles the removed relay (logic is removed and it boots
   cleanly, physical fan supply not measured).
-- TM1637 module (`ACK=FAIL` on the earlier bench unit), WS2812B colours and
-  physical encoder/buzzer feel.
+- WS2812B colours and physical encoder/buzzer feel.
 - On-device WiFi scan/connect flow and PID/display settings persistence across
   a real reboot.
 

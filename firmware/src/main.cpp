@@ -166,6 +166,9 @@ void setup() {
 }
 
 void loop() {
+  static uint32_t periodUI = 0;
+  bool uiDirty = false;
+
   dnsServer.processNextRequest();
   ui.tick();
   appPoll();
@@ -184,10 +187,12 @@ void loop() {
     if (!heat_onoff && countBeep == 0) {
       initBuzzer(BUZZER_STEP_MS);
     }
+    uiDirty = true;
   }
   if (encoderTakeClick()) {
     if (countBeep == 0) initBuzzer(BUZZER_CLICK_MS);
     appClick();
+    uiDirty = true;
   }
 
   // External sensor buttons (up / down / plus / minus).
@@ -199,11 +204,22 @@ void loop() {
     // never interrupt an alarm sequence or beep while heating.
     if (btnFirst && !heat_onoff && countBeep == 0) initBuzzer(BUZZER_STEP_MS);
     appButton(btnId, btnStep);
+    uiDirty = true;
   }
 
   if (millis() - periodGetTemp > 250) {
     periodGetTemp = millis();
     get_temp();
+    uiDirty = true;
+  }
+
+  // Redraw the cached TFT regions immediately after any input/temperature
+  // change (instead of waiting for the 250 ms temperature tick), and poll
+  // the UI state at ~10 Hz so async updates (WiFi scan/status, timer colon
+  // blink, web portal changes) appear promptly. outTFT_Screen() is region-
+  // diffed, so unchanged frames cost almost nothing.
+  if (uiDirty || (millis() - periodUI > 100)) {
+    periodUI = millis();
     outTFT_Screen();
   }
   tm1637Update(); // dirty-checked; only touches the TM1637 bus on change

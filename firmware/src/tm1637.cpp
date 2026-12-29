@@ -17,9 +17,11 @@ static const uint8_t CMD_DATA_AUTO = 0x40; // write display registers, auto-incr
 static const uint8_t CMD_ADDR       = 0xC0; // start address 0
 static const uint8_t CMD_CTRL       = 0x80; // display control; bit3 = on, bits2..0 = brightness
 
-static const uint8_t TM_BIT_DELAY_US = 5; // ~100 kHz bit clock (well within TM1637 spec)
+// GyverSegment's proven Driver1637 timing for this module: 32 us per half-bit
+// (~15 kHz). The earlier 5 us timing got no ACK from the connected display.
+static const uint8_t TM_BIT_DELAY_US = 32;
 
-static uint8_t s_brightness = 3; // 0..7, reset value
+static uint8_t s_brightness = 7; // 0..7, maximum brightness by default
 static uint8_t s_shown[4] = { 0xFF, 0xFF, 0xFF, 0xFF };
 static bool s_shownOn = false;
 static uint8_t s_shownBrightness = 0xFF;
@@ -31,8 +33,6 @@ static void tmStart() {
   digitalWrite(PIN_TM1637_CLK, HIGH);
   tmDelay();
   digitalWrite(PIN_TM1637_DIO, LOW); // DIO falls while CLK is HIGH
-  tmDelay();
-  digitalWrite(PIN_TM1637_CLK, LOW);
   tmDelay();
 }
 
@@ -48,26 +48,26 @@ static void tmStop() {
 }
 
 // Returns true if the slave pulled DIO low during the ACK slot.
+// Timing and pin sequence match GyverSegment's Driver1637 (known to work with
+// the connected module): data is set while CLK is LOW, sampled on the rising
+// edge; ACK is sampled while CLK is LOW after the 8th clock.
 static bool tmWriteByte(uint8_t b) {
   for (uint8_t i = 0; i < 8; i++) {
+    digitalWrite(PIN_TM1637_CLK, LOW);
     digitalWrite(PIN_TM1637_DIO, (b & 0x01) ? HIGH : LOW);
     tmDelay();
     digitalWrite(PIN_TM1637_CLK, HIGH);
     tmDelay();
-    digitalWrite(PIN_TM1637_CLK, LOW);
-    tmDelay();
     b >>= 1;
   }
-  // ACK slot: release DIO, clock once, sample DIO.
-  pinMode(PIN_TM1637_DIO, INPUT_PULLUP);
-  tmDelay();
-  digitalWrite(PIN_TM1637_CLK, HIGH);
+  digitalWrite(PIN_TM1637_CLK, LOW);
+  pinMode(PIN_TM1637_DIO, INPUT);
   tmDelay();
   bool ack = (digitalRead(PIN_TM1637_DIO) == LOW);
+  digitalWrite(PIN_TM1637_CLK, HIGH);
   tmDelay();
   digitalWrite(PIN_TM1637_CLK, LOW);
-  tmDelay();
-  digitalWrite(PIN_TM1637_DIO, LOW);
+  digitalWrite(PIN_TM1637_DIO, HIGH);
   pinMode(PIN_TM1637_DIO, OUTPUT);
   return ack;
 }
